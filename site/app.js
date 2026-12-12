@@ -11,16 +11,16 @@
   const img = (t, cls = '') => t.image ? `<img src="${esc(t.image)}" alt="" class="${cls}" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;ph&quot;></span>'">` : '<span class="ph"></span>'
 
   const TAG = {
-    early: { name: 'Early buyers', c: '#FF4A2B' },
-    whale: { name: 'Whales', c: '#141310' },
-    linked: { name: 'Linked wallets', c: '#7A3FB8' },
-    fresh: { name: 'Fresh wallets', c: '#D9900F' },
-    loss: { name: 'Selling at a loss', c: '#1F8A4C' },
-    trader: { name: 'Traders (price known)', c: '#7C766A' },
-    bot: { name: 'Bots', c: '#A8A296' },
-    relayer: { name: 'Routers', c: '#C4BEB2' },
-    labelled: { name: 'Exchanges & pools', c: '#4F6B5A' },
-    unknown: { name: 'Unknown', c: '#D6D0C3' },
+    early: { name: 'Early buyers', c: '#E5262E' },
+    whale: { name: 'Whales', c: '#F2F2F4', dark: 1 },
+    linked: { name: 'Linked wallets', c: '#8B5CF6' },
+    fresh: { name: 'Fresh wallets', c: '#E9A23B', dark: 1 },
+    loss: { name: 'Selling at a loss', c: '#2E8B57' },
+    trader: { name: 'Traders (price known)', c: '#6B6B75' },
+    bot: { name: 'Bots', c: '#3A3A42' },
+    relayer: { name: 'Routers', c: '#2A2A30' },
+    labelled: { name: 'Exchanges & pools', c: '#3E6B55' },
+    unknown: { name: 'Unknown', c: '#2C2C33' },
   }
   let D = null, side = 'sells', current = null
 
@@ -48,7 +48,7 @@
       const res = await fetch(`/api/unmask?token=${encodeURIComponent(mint)}&min=${$('#min').value}${again ? '&t=' + Date.now() : ''}`)
       const j = await res.json()
       if (!res.ok) throw new Error(j.error || 'Something failed')
-      D = j; draw()
+      D = j; draw(); window.zoomReveal?.()
     } catch (e) { $('#meta').innerHTML = `<p class="err">${esc(e.message)}</p>` }
   }
 
@@ -62,14 +62,14 @@
     $('#meta').innerHTML = `<span class="badge ${D.enough ? '' : 'low'}">${D.enough ? 'enough data' : 'small sample'}</span>Read <b>${D.tradesRead}</b> trades over $${D.minUsd}${w ? ` covering the last <b>${w.minutes >= 120 ? Math.round(w.minutes / 60) + ' hours' : w.minutes + ' minutes'}</b>` : ''}. Checked <b>${D.checks.walletsChecked}</b> of ${D.checks.walletsTried} big wallets on Solana. ${D.cached ? 'Cached, ' : ''}updated ${ago(Date.parse(D.at))}.`
     // mix bar
     const mix = S.mix.filter((m) => m.share > 0)
-    $('#mix').innerHTML = mix.length ? mix.map((m) => `<div style="flex:${m.share};background:${TAG[m.tag]?.c || '#999'}" title="${TAG[m.tag]?.name}: ${m.share}%">${m.share >= 8 ? Math.round(m.share) + '%' : ''}</div>`).join('') : '<div style="flex:1;color:var(--mute)">no trades on this side</div>'
+    $('#mix').innerHTML = mix.length ? mix.map((m) => `<div style="flex:${m.share};background:${TAG[m.tag]?.c || '#999'};${TAG[m.tag]?.dark ? 'color:#000' : ''}" title="${TAG[m.tag]?.name}: ${m.share}%">${m.share >= 8 ? Math.round(m.share) + '%' : ''}</div>`).join('') : '<div style="flex:1;color:var(--mute)">no trades on this side</div>'
     $('#legend').innerHTML = mix.map((m) => `<span><i style="background:${TAG[m.tag]?.c}"></i>${TAG[m.tag]?.name} ${m.share}% · ${usd(m.usd)} · ${m.wallets} wallet${m.wallets > 1 ? 's' : ''}</span>`).join('')
     if (D.pressure != null) $('#pressure').innerHTML = `Selling was <b>${D.pressure}%</b> of all trade volume we read (${usd(D.sells.totalUsd)} sold, ${usd(D.buys.totalUsd)} bought).<div class="bar"><div style="width:${D.pressure}%"></div></div>`
     // linked groups
     $('#links').innerHTML = (D.linkGroups || []).map((g) => {
       const n = g.wallets.length, W = 640, H = 120
-      const lines = g.wallets.map((a, i) => { const x = 40 + (i * (W - 80)) / Math.max(1, n - 1); return `<line x1="${W / 2}" y1="26" x2="${n === 1 ? W / 2 : x}" y2="${H - 26}" stroke="#7A3FB8" stroke-width="2"/><circle cx="${n === 1 ? W / 2 : x}" cy="${H - 22}" r="7" fill="#7A3FB8"/><text x="${n === 1 ? W / 2 : x}" y="${H - 4}" font-size="11" text-anchor="middle" fill="#4B473F" font-family="ui-monospace,monospace">${short(a)}</text>` }).join('')
-      return `<div class="linkcard"><b>${n} wallets were first funded by the same address</b> <a class="muted" href="https://solscan.io/account/${esc(g.funder)}" target="_blank" rel="noopener">${short(g.funder)} ↗</a><svg viewBox="0 0 ${W} ${H}">${lines}<circle cx="${W / 2}" cy="18" r="9" fill="#141310"/></svg></div>`
+      const lines = g.wallets.map((a, i) => { const x = 40 + (i * (W - 80)) / Math.max(1, n - 1); return `<line x1="${W / 2}" y1="26" x2="${n === 1 ? W / 2 : x}" y2="${H - 26}" stroke="#8B5CF6" stroke-width="2"/><circle cx="${n === 1 ? W / 2 : x}" cy="${H - 22}" r="7" fill="#8B5CF6"/><text x="${n === 1 ? W / 2 : x}" y="${H - 4}" font-size="11" text-anchor="middle" fill="#8B8B95" font-family="ui-monospace,monospace">${short(a)}</text>` }).join('')
+      return `<div class="linkcard"><b>${n} wallets were first funded by the same address</b> <a class="muted" href="https://solscan.io/account/${esc(g.funder)}" target="_blank" rel="noopener">${short(g.funder)} ↗</a><svg viewBox="0 0 ${W} ${H}">${lines}<circle cx="${W / 2}" cy="18" r="9" fill="#E5262E"/></svg></div>`
     }).join('')
     // wallets
     $('#wallets').innerHTML = S.top.length ? S.top.map((x) => {
@@ -81,7 +81,7 @@
       } else if (x.origin && !x.origin.checked) reasons.push('Solana check did not answer in time')
       if (x.other > 0) reasons.push(`also ${side === 'sells' ? 'bought' : 'sold'} ${usd(x.other)} in this window`)
       if (!reasons.length) reasons.push('no buy price or wallet history to go on')
-      return `<li class="w"><div><span class="tag" style="background:${TAG[x.tag]?.c}">${esc(x.name)}</span><a class="addr" href="https://solscan.io/account/${esc(x.address)}" target="_blank" rel="noopener">${short(x.address)} ↗</a></div><div class="usd">${usd(x.usd)}<small>${x.trades} ${side === 'sells' ? 'sell' : 'buy'}${x.trades > 1 ? 's' : ''}</small></div><ul>${reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul><div class="txs">${x.txs.map((tx) => `<a href="https://solscan.io/tx/${esc(tx.tx)}" target="_blank" rel="noopener">${usd(tx.usd)} ${tx.kind} · ${ago(tx.at)} ↗</a>`).join('')}</div></li>`
+      return `<li class="w"><div><span class="tag" style="background:${TAG[x.tag]?.c};${TAG[x.tag]?.dark ? 'color:#000' : ''}">${esc(x.name)}</span><a class="addr" href="https://solscan.io/account/${esc(x.address)}" target="_blank" rel="noopener">${short(x.address)} ↗</a></div><div class="usd">${usd(x.usd)}<small>${x.trades} ${side === 'sells' ? 'sell' : 'buy'}${x.trades > 1 ? 's' : ''}</small></div><ul>${reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul><div class="txs">${x.txs.map((tx) => `<a href="https://solscan.io/tx/${esc(tx.tx)}" target="_blank" rel="noopener">${usd(tx.usd)} ${tx.kind} · ${ago(tx.at)} ↗</a>`).join('')}</div></li>`
     }).join('') : '<li class="muted">No trades on this side in the window.</li>'
     $('#src').textContent = `${D.sources} Trades read from the ${D.tradesSource === 'token' ? 'token' : 'top pools'} over the last 24 hours (CoinGecko returns the latest trades above the size you pick).${D.errors?.length ? ' Some checks failed: ' + D.errors.length + '.' : ''}`
   }
@@ -90,10 +90,10 @@
   $('#share').onclick = () => {
     if (!D) return
     const c = document.createElement('canvas'); c.width = 1200; c.height = 675; const x = c.getContext('2d')
-    x.fillStyle = '#F3EFE6'; x.fillRect(0, 0, 1200, 675)
-    x.fillStyle = '#141310'; x.font = '400 40px Serif, Georgia'; x.fillText('Unmask', 70, 90)
-    x.fillStyle = '#FF4A2B'; x.font = '700 22px Inter, sans-serif'; x.fillText(`WHO'S SELLING $${(D.token.symbol || '').toUpperCase()}`, 70, 160)
-    x.fillStyle = '#141310'; x.font = '400 50px Serif, Georgia'
+    x.fillStyle = '#0A0A0C'; x.fillRect(0, 0, 1200, 675)
+    x.fillStyle = '#E5262E'; x.font = '600 26px Inter, sans-serif'; x.letterSpacing = '9px'; x.fillText('UNMASK', 70, 90); x.letterSpacing = '0px'
+    x.fillStyle = '#8B8B95'; x.font = '600 22px Inter, sans-serif'; x.fillText(`WHO'S SELLING $${(D.token.symbol || '').toUpperCase()}`, 70, 160)
+    x.fillStyle = '#EDEDEF'; x.font = '300 52px Inter, sans-serif'
     const words = D.verdict.split(' '); let line = '', y = 240
     for (const w of words) { if (x.measureText(line + w).width > 1060) { x.fillText(line, 70, y); line = ''; y += 60 } line += w + ' ' }
     x.fillText(line, 70, y)

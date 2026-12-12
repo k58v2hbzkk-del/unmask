@@ -6,39 +6,47 @@
 <title>Unmask · see who's selling to you</title>
 <meta name="description" content="Every time you buy a Solana token, someone sells it to you. Unmask shows who: early buyers, whales, linked wallets, bots. Data by CoinGecko API, checked on Solana.">
 <meta property="og:title" content="Unmask">
-<meta property="og:description" content="Every time you buy, someone sells to you. See who.">
+<meta property="og:description" content="Every trade has two sides. Now you can see the other one.">
 <meta property="og:image" content="og.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#F3EFE6">
+<meta name="theme-color" content="#0A0A0C">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
+<!-- page load: the logo glitches in, then the page opens -->
+<div class="intro" id="intro" aria-hidden="true">
+  <div class="intro-logo"><div class="mk big"></div><div class="wm">UNMASK</div></div>
+</div>
+
 <header class="top">
-  <a class="brand" href="/"><span class="mask" aria-hidden="true"></span>Unmask</a>
-  <a class="pill" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko</a>
+  <a class="brand" href="/"><span class="mk"></span><span class="wm">UNMASK</span></a>
+  <nav><a href="#check">Check a coin</a><a href="#how">How it works</a><a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko</a></nav>
 </header>
 
-<main>
-  <section class="hero">
-    <div class="giant" aria-label="Unmask"><span>UNM</span><span class="gmask" aria-hidden="true"><svg viewBox="0 0 200 120"><path d="M8 30 Q100 -6 192 30 Q196 78 150 104 Q118 120 100 92 Q82 120 50 104 Q4 78 8 30Z" fill="currentColor"/><ellipse cx="62" cy="52" rx="24" ry="14" fill="var(--paper)"/><ellipse cx="138" cy="52" rx="24" ry="14" fill="var(--paper)"/></svg></span><span>SK</span></div>
-    <div class="herogrid">
-      <h1>EVERY BUY HAS A <span class="inpill"><span class="roll"><b class="t-early">EARLY BUYER · 40x</b><b class="t-linked">LINKED WALLETS</b><b class="t-whale">WHALE</b><b class="t-bot">BOT</b><b class="t-early">EARLY BUYER · 40x</b></span></span> ON THE OTHER SIDE.</h1>
-      <div class="side">
-        <p class="lede">Every time you buy a Solana token, someone sells it to you. Unmask shows <em>who</em>, before you click buy.</p>
-        <form class="search" id="search">
-          <input id="mint" placeholder="Paste a token address" autocomplete="off" spellcheck="false" aria-label="Token address">
-          <button type="submit">Unmask</button>
-        </form>
-        <div class="row"><span class="muted">Trending now</span><div class="chips" id="trending"><span class="muted">loading…</span></div></div>
-        <button class="ghost" id="connect">Check the coins in my wallet</button>
-        <div class="mine" id="mine"></div>
-      </div>
-    </div>
-  </section>
+<section class="hero">
+  <p class="eyebrow drop">For anyone about to buy a Solana token</p>
+  <h1 class="stagger">Introducing Unmask</h1>
+  <p class="sub drop">Every trade has two sides. Now you can see the other one.</p>
+  <div class="ctas drop"><a class="btn red" href="#check">Unmask a coin</a><button class="btn" id="connect">Check my wallet</button></div>
+  <div class="mine" id="mine"></div>
+  <div class="deck-wrap"><div class="deck" id="deck"></div></div>
+</section>
 
-  <section class="result" id="result" hidden>
+<section class="check" id="check">
+  <h2 class="stagger" data-on="view">Who's on the other side?</h2>
+  <p class="lead fade" data-on="view">Paste any Solana token. Unmask reads its latest trades, finds the wallets behind them, checks each one on Solana and tells you who you'd be buying from.</p>
+  <form class="search fade" data-on="view" id="search">
+    <input id="mint" placeholder="Paste a token address" autocomplete="off" spellcheck="false" aria-label="Token address">
+    <button type="submit">Unmask</button>
+  </form>
+  <div class="row fade" data-on="view"><span class="muted">Trending now</span><div class="chips" id="trending"><span class="muted">loading…</span></div></div>
+</section>
+
+<section class="result" id="result" hidden>
+  <div class="zoom" id="zoom">
     <div class="tokhead" id="tokhead"></div>
-    <h2 class="verdict" id="verdict"></h2>
+    <h3 class="verdict" id="verdict"></h3>
     <p class="meta" id="meta"></p>
     <div class="controls">
       <div class="tabs" id="tabs"><button data-s="sells" class="on">Who's selling to you</button><button data-s="buys">Who's buying from you</button></div>
@@ -49,38 +57,38 @@
     <div class="pressure" id="pressure"></div>
     <div class="links" id="links"></div>
     <ol class="wallets" id="wallets"></ol>
-    <div class="actions"><button id="share">Share this</button><button class="ghost" id="refresh">Read again</button></div>
+    <div class="actions"><button class="btn red" id="share">Share this</button><button class="btn" id="refresh">Read again</button></div>
     <p class="src" id="src"></p>
-  </section>
+  </div>
+</section>
 
-  <section class="how" id="how">
-    <p class="kick">How it works</p>
-    <h2>Three questions about every seller.</h2>
-    <div class="cards">
-      <div class="card"><b>What did they pay?</b><p>CoinGecko's top traders and top holders give each wallet's average buy price. Someone who bought 40x cheaper than you is an <i>early buyer</i>. Someone who holds 1% or more is a <i>whale</i>.</p></div>
-      <div class="card"><b>How old is the wallet, and who funded it?</b><p>We ask Solana for each big seller's first transaction. Wallets a few hours old are <i>fresh</i>. Wallets first funded by the same address are <i>linked</i>: often one person using several wallets.</p></div>
-      <div class="card"><b>Are they even a person?</b><p>A wallet buying and selling all day is a <i>bot</i>. An address signing a big share of all trades is a <i>router</i>. Exchanges and pools carry CoinGecko labels. None of these count as people.</p></div>
-    </div>
-    <div class="rules">
-      <p class="kick">What we won't do</p>
-      <ul>
-        <li>Guess. No proof means <i>unknown</i>.</li>
-        <li>Link wallets through exchanges. A funder that has sent to thousands of wallets is a hub, not a link.</li>
-        <li>Pretend a sample is bigger than it is. We always show how many trades we read and over how long.</li>
-        <li>Make up dates. If a wallet's history is too long to read, we say "older than".</li>
-        <li>Call people names. Labels describe what a wallet did, not who someone is.</li>
-      </ul>
-    </div>
-    <p class="fine">Not financial advice. Unmask shows who traded, not what happens next.</p>
-  </section>
-</main>
+<section class="how" id="how">
+  <h2 class="stagger" data-on="view">Three questions about every seller.</h2>
+  <div class="cards">
+    <article class="card fade" data-on="view"><span class="num">01</span><h4>What did they pay?</h4><p>CoinGecko gives each big wallet's average buy price. Someone who bought forty times cheaper than you is an early buyer. Someone holding one percent or more is a whale.</p></article>
+    <article class="card fade" data-on="view"><span class="num">02</span><h4>How old is the wallet, and who funded it?</h4><p>We read each big seller's first transaction on Solana. Wallets a few hours old are fresh. Wallets first funded by the same address are linked, often one person with several wallets.</p></article>
+    <article class="card fade" data-on="view"><span class="num">03</span><h4>Is it even a person?</h4><p>A wallet buying and selling all day is a bot. An address signing a big share of all trades is a router. Exchanges and pools carry CoinGecko labels. None of them count as people.</p></article>
+  </div>
+  <div class="rules fade" data-on="view">
+    <h4>What we won't do</h4>
+    <ul>
+      <li>Guess. No proof means unknown.</li>
+      <li>Link wallets through an exchange. A funder that has paid thousands of wallets is a hub, not a link.</li>
+      <li>Hide a small sample. You always see how many trades we read, and over how long.</li>
+      <li>Make up dates. If a wallet's history is too long to read, we say "older than".</li>
+      <li>Call people names. Labels describe what a wallet did, not who someone is.</li>
+    </ul>
+  </div>
+  <p class="fine">Not financial advice. Unmask shows who traded, not what happens next.</p>
+</section>
 
 <footer class="foot">
-  <span>Unmask</span>
+  <a class="brand" href="/"><span class="mk"></span><span class="wm">UNMASK</span></a>
   <span>Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a> · wallet checks on Solana</span>
   <span>Built by <a href="https://x.com/Tajudeen" target="_blank" rel="noopener">@Tajudeen</a> · <a href="https://github.com/k58v2hbzkk-del/unmask" target="_blank" rel="noopener">code</a></span>
 </footer>
 <div class="toast" id="toast"></div>
+<script src="motion.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
