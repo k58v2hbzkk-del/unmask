@@ -50,6 +50,7 @@
       const res = await fetch(`/api/unmask?token=${encodeURIComponent(mint)}&min=${$('#min').value}${again ? '&t=' + Date.now() : ''}`)
       const j = await res.json()
       if (!res.ok) throw new Error(j.error || 'Something failed')
+      if (res.status === 200 && !j.token) throw new Error('Unexpected answer from the server')
       D = j; draw(); window.zoomReveal?.()
     } catch (e) { $('#meta').innerHTML = `<p class="err">${esc(e.message)}</p>` }
   }
@@ -59,9 +60,9 @@
     if (!D) return
     const t = D.token, S = D[side]
     $('#tokhead').innerHTML = `${img(t)}<div><b>$${esc(t.symbol || '?')}</b><span>${esc(t.name || '')} · ${price(t.price)} · liquidity ${usd(t.liquidity)}</span></div><a href="https://solscan.io/token/${esc(t.address)}" target="_blank" rel="noopener">${short(t.address)} ↗</a>`
-    $('#verdict').innerHTML = esc(D.verdict).replace(/(\d+%)/g, '<b>$1</b>')
+    $('#verdict').innerHTML = esc(side === 'sells' ? D.verdict : (D.verdictBuys || D.verdict)).replace(/(\d+%)/g, '<b>$1</b>')
     const w = D.window
-    $('#meta').innerHTML = `<span class="badge ${D.enough ? '' : 'low'}">${D.enough ? 'enough data' : 'small sample'}</span>Read <b>${D.tradesRead}</b> trades over $${D.minUsd}${w ? ` covering the last <b>${w.minutes >= 120 ? Math.round(w.minutes / 60) + ' hours' : w.minutes + ' minutes'}</b>` : ''}. Looked up <b>${D.checks.pnlChecked ?? 0}</b> wallet histories on CoinGecko and checked <b>${D.checks.walletsChecked}</b> of ${D.checks.walletsTried} big wallets on Solana. ${D.cached ? 'Cached, ' : ''}updated ${ago(Date.parse(D.at))}.`
+    $('#meta').innerHTML = `<span class="badge ${D.enough ? '' : 'low'}">${D.enough ? 'enough data' : 'small sample'}</span>Read <b>${D.tradesRead}</b> trades over $${D.minUsd}${w ? ` covering the last <b>${w.minutes >= 120 ? Math.round(w.minutes / 60) + ' hours' : w.minutes + ' minutes'}</b>` : ''}. Looked up <b>${D.checks.pnlChecked ?? 0}</b> wallet histories on CoinGecko and checked <b>${D.checks.walletsChecked}</b> of ${D.checks.walletsTried} big wallets on Solana. ${D.cached ? 'Cached, ' : ''}updated ${ago(Date.parse(D.at))}. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline">Data by CoinGecko</a>`
     // mix bar
     const mix = S.mix.filter((m) => m.share > 0)
     $('#mix').innerHTML = mix.length ? mix.map((m) => `<div style="flex:${m.share};background:${TAG[m.tag]?.c || '#999'};${TAG[m.tag]?.dark ? 'color:#000' : ''}" title="${TAG[m.tag]?.name}: ${m.share}%">${m.share >= 8 ? Math.round(m.share) + '%' : ''}</div>`).join('') : '<div style="flex:1;color:var(--mute)">no trades on this side</div>'

@@ -6,7 +6,15 @@ Paste any Solana token address. Unmask reads its latest trades from the CoinGeck
 
 > "Of the selling in the last 27 minutes: 36% from early buyers taking profit, 14% from whales, 21% from linked wallets that share a funder."
 
+**Live:** https://unmask-lfeo.onrender.com (free Render plan: the first open after a quiet spell can take up to a minute)
+
 Built for Long Tail (CoinGecko API × Superteam), **Trading & Financial Markets** track. Built from Dec 12, 2026.
+
+## Screenshots
+
+| Home | A live result | Wallet cards |
+|---|---|---|
+| ![Home](docs/home.png) | ![Result](docs/result.png) | ![Wallets](docs/wallets.png) |
 
 ## Who it's for
 
@@ -14,7 +22,7 @@ Anyone about to buy (or sell) a Solana token. A chart shows the price. It doesn'
 
 ## What you see
 
-- **The verdict**: one sentence, built only from what was measured.
+- **The verdict**: one sentence for the sellers and one for the buyers, built only from what was measured, ending with how much of the volume could be identified ("We could identify 74% of it").
 - **Who's selling to you / who's buying from you**: a bar split by group (early buyers, whales, linked wallets, fresh wallets, people selling at a loss, traders, bots, routers, exchanges & pools, unknown) with the dollar share of each.
 - **Selling pressure**: sell volume as a share of all volume read.
 - **Linked wallets**: wallets first funded by the same address, drawn as a small graph.
@@ -31,6 +39,7 @@ Anyone about to buy (or sell) a Solana token. A chart shows the price. It doesn'
 | `/onchain/networks/solana/tokens/{mint}/trades` (fallback: `/pools/{pool}/trades` for the top pools) | The latest trades above a size you choose ($10 to $1,000), each with the wallet that signed it, side, size and tx hash |
 | `/onchain/networks/solana/tokens/{mint}/top_traders` (sorted by total sells and by total buys, with address labels) | Each big trader's average buy and sell price, realized PnL and balance: this is how a seller becomes an "early buyer" |
 | `/onchain/networks/solana/tokens/{mint}/top_holders` (40, with PnL details) | Share of supply and average buy price: whales, and exchange/pool labels |
+| `/onchain/wallets/{wallet}/pnl?networks=solana` | For the ~14 biggest wallets in the window that the lists above don't cover: their average buy price on this token and their overall realized PnL across Solana tokens |
 | `/onchain/networks/solana/trending_pools` | Trending coins on the home page |
 | `/onchain/networks/solana/tokens/multi/{mints}` | Names and prices for the coins in a connected wallet |
 
@@ -38,7 +47,7 @@ Anyone about to buy (or sell) a Solana token. A chart shows the price. It doesn'
 
 ## How Solana is used
 
-- **Wallet age and first funder**: for the 12 biggest sellers and 8 biggest buyers, the server calls `getSignaturesForAddress` (up to 3 pages) to reach the wallet's first transaction, then `getTransaction` to read who sent its first SOL.
+- **Wallet age and first funder**: for the biggest sellers and buyers, the server calls `getSignaturesForAddress`. A wallet with fewer than 1,000 transactions shows its first one, and `getTransaction` reads who sent its first SOL. A wallet with 1,000+ is marked "very active" (it can't be fresh) and isn't walked further.
 - **Linked wallets**: two or more of those wallets first funded by the same address are linked, unless that funder is a hub (see below).
 - **Check my wallet**: the browser connects your wallet; the server reads your token accounts with `getTokenAccountsByOwner` (SPL Token and Token-2022).
 - Every wallet and trade links to Solscan so anyone can verify it.
@@ -52,6 +61,8 @@ Anyone about to buy (or sell) a Solana token. A chart shows the price. It doesn'
 | Linked wallets | First funded by the same non-hub address as another big wallet in the window |
 | Fresh wallet | First transaction less than 3 days ago |
 | Selling at a loss | Average buy price above today's price |
+| Profitable trader | +$50K or more realized across Solana tokens (CoinGecko wallet PnL) |
+| Quick flipper | Bought and sold about the same amount inside the window, buy price unknown |
 | Trader | Buy price known, none of the above |
 | Bot | 3+ buys and 3+ sells in the window |
 | Router / relayer | Signed 25+ trades, or a quarter of all trades read |
@@ -66,7 +77,11 @@ Anyone about to buy (or sell) a Solana token. A chart shows the price. It doesn'
 | Small samples lie | Trade count and time window always shown; under 20 trades the verdict says there isn't enough data |
 | CoinGecko returns the latest trades, which may cover only minutes on busy coins | The real window is measured and shown, never assumed to be 24h |
 | "Early buyer" without proof | Only when CoinGecko has the buy price |
-| Long wallet histories | Age check stops after 3,000 transactions and says "older than", no invented dates |
+| Long wallet histories | A wallet with 1,000+ transactions is "very active", no invented dates |
+| Most sellers aren't on the all-time top-traders list | Each big wallet's own history is looked up with CoinGecko wallet PnL, and the result always says what share of the volume was identified |
+| Someone spamming the site to burn the API key | 30 checks per connection per 10 minutes, results cached for 90 seconds |
+| Free hosting falls asleep | The server pings its own public address every 10 minutes |
+| Example cards on the home page could be mistaken for data | They are labelled as examples; every result is read live |
 | Unfair names | Labels describe what a wallet did, never who someone is |
 | Key exposure | The CoinGecko key lives only on the server (Render env var), never in the browser or the repo |
 

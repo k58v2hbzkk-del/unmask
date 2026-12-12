@@ -64,7 +64,7 @@ const cached = async (key, ttlMs, fn) => {
 async function walletOrigin(addr) {
   return cached(`origin:${addr}`, 6 * 3600e3, async () => {
     let before, oldest = null, pages = 0, complete = false
-    while (pages < 3) {
+    while (pages < 1) {
       const sigs = await rpc('getSignaturesForAddress', [addr, { limit: 1000, ...(before ? { before } : {}) }])
       pages++
       if (!sigs.length) { complete = true; break }
@@ -73,7 +73,7 @@ async function walletOrigin(addr) {
       before = oldest.signature
     }
     if (!oldest) return { checked: true, txCount: 0 }
-    const out = { checked: true, firstSeen: oldest.blockTime || null, complete, txCountAtLeast: (pages - 1) * 1000 + 1 }
+    const out = { checked: true, firstSeen: oldest.blockTime || null, complete, txCountAtLeast: complete ? null : 1000 }
     if (!complete) return out // older than what we read: no fake dates, no funder
     const tx = await rpc('getTransaction', [oldest.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0 }])
     const ixs = [...(tx?.transaction?.message?.instructions || []), ...((tx?.meta?.innerInstructions || []).flatMap((x) => x.instructions))]
@@ -210,30 +210,34 @@ async function unmask(mint, { minUsd = 50 } = {}) {
   const window = trades.length ? { from: trades[trades.length - 1].at, to: trades[0].at, minutes: Math.max(1, Math.round((trades[0].at - trades[trades.length - 1].at) / 60000)) } : null
   const enough = trades.length >= 20
 
-  // 7 · plain-words verdict, only from what we measured
+  // 7 · plain-words verdict, only from what we measured (one for each side)
   const share = (s, tags) => s.mix.filter((m) => tags.includes(m.tag)).reduce((x, m) => x + m.share, 0)
   const pct = (v) => `${Math.round(v)}%`
-  let verdict
-  if (!trades.length) verdict = 'No trades above $' + minUsd + ' in the last 24 hours. Nothing to unmask.'
-  else if (!enough) verdict = `Only ${trades.length} trades to read. Not enough to say who's selling.`
-  else {
+  const span = window ? (window.minutes >= 120 ? Math.round(window.minutes / 60) + ' hours' : window.minutes + ' minutes') : ''
+  const say = (S, kind) => {
+    const noun = kind === 'sell' ? 'selling' : 'buying'
+    if (!trades.length) return `No trades above $${minUsd} in the last 24 hours. Nothing to unmask.`
+    if (!enough) return `Only ${trades.length} trades to read. Not enough to say who's ${noun}.`
+    if (!S.trades) return `No ${noun} in the last ${span}.`
     const parts = []
-    const flip = share(sells, ['flipper']), early = share(sells, ['early']), whale = share(sells, ['whale']), linked = share(sells, ['linked']), fresh = share(sells, ['fresh']), bot = share(sells, ['bot', 'relayer']), loss = share(sells, ['loss'])
-    if (early >= 10) parts.push(`${pct(early)} from early buyers taking profit`)
-    if (whale >= 10) parts.push(`${pct(whale)} from whales`)
-    if (linked >= 5) parts.push(`${pct(linked)} from linked wallets that share a funder`)
-    if (fresh >= 10) parts.push(`${pct(fresh)} from wallets less than 3 days old`)
-    if (loss >= 10) parts.push(`${pct(loss)} from people selling at a loss`)
-    if (bot >= 15) parts.push(`${pct(bot)} from bots`)
-    if (flip >= 15) parts.push(`${pct(flip)} from quick flippers who bought in the same window`)
-    verdict = parts.length ? `Of the selling in the last ${window.minutes >= 120 ? Math.round(window.minutes / 60) + ' hours' : window.minutes + ' minutes'}: ${parts.join(', ')}.` : `No group stands out among the sellers in the last ${window.minutes >= 120 ? Math.round(window.minutes / 60) + ' hours' : window.minutes + ' minutes'}.`
+    const g = (t) => share(S, t)
+    if (g(['early']) >= 10) parts.push(`${pct(g(['early']))} from early buyers${kind === 'sell' ? ' taking profit' : ' adding more'}`)
+    if (g(['whale']) >= 10) parts.push(`${pct(g(['whale']))} from whales`)
+    if (g(['pro']) >= 10) parts.push(`${pct(g(['pro']))} from traders with a big profit record`)
+    if (g(['linked']) >= 5) parts.push(`${pct(g(['linked']))} from linked wallets that share a funder`)
+    if (g(['fresh']) >= 10) parts.push(`${pct(g(['fresh']))} from wallets less than 3 days old`)
+    if (kind === 'sell' && g(['loss']) >= 10) parts.push(`${pct(g(['loss']))} from people selling at a loss`)
+    if (g(['bot', 'relayer']) >= 15) parts.push(`${pct(g(['bot', 'relayer']))} from bots`)
+    if (g(['flipper']) >= 15) parts.push(`${pct(g(['flipper']))} from quick flippers in and out within the window`)
+    const cov = Math.round(100 - g(['unknown']))
+    return (parts.length ? `Of the ${noun} in the last ${span}: ${parts.join(', ')}.` : `No group stands out in the ${noun} over the last ${span}.`) + ` We could identify ${cov}% of it.`
   }
+  const verdict = say(sells, 'sell'), verdictBuys = say(buys, 'buy')
   const coverage = Math.round(100 - share(sells, ['unknown']))
-  if (enough) verdict += ` We could identify ${coverage}% of the selling.`
   const pressure = sells.totalUsd + buys.totalUsd ? Math.round(sells.totalUsd / (sells.totalUsd + buys.totalUsd) * 100) : null
 
   return {
-    token, verdict, coverage, enough, window, pressure, tradesRead: trades.length, tradesSource, minUsd,
+    token, verdict, verdictBuys, coverage, enough, window, pressure, tradesRead: trades.length, tradesSource, minUsd,
     sells, buys, linkGroups: linkGroups.map((g) => ({ funder: g.funder, wallets: g.wallets })),
     checks: { walletsChecked: toCheck.filter((w) => w.origin?.checked).length, walletsTried: toCheck.length, pnlChecked: toCheck.filter((w) => w.pnlChecked).length, rpcCalls },
     errors, ms: Date.now() - t0, at: new Date().toISOString(),
@@ -281,6 +285,14 @@ async function holdings(owner) {
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.ico': 'image/x-icon' }
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'access-control-allow-origin': '*' }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)) }
 const inflight = new Map()
+const hits = new Map()
+const limited = (req) => {
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim()
+  const now = Date.now(), h = (hits.get(ip) || []).filter((t) => now - t < 10 * 60e3)
+  h.push(now); hits.set(ip, h)
+  if (hits.size > 5000) hits.clear()
+  return h.length > 30
+}
 
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x')
@@ -293,6 +305,7 @@ http.createServer(async (req, res) => {
       return send(res, 200, await holdings(owner))
     }
     if (u.pathname === '/api/unmask') {
+      if (limited(req)) return send(res, 429, { error: 'Too many checks from your connection. Try again in a few minutes.' })
       const mint = (u.searchParams.get('token') || '').trim()
       if (!MINT_RE.test(mint)) return send(res, 400, { error: 'That is not a Solana token address.' })
       const minUsd = [10, 50, 200, 1000].includes(Number(u.searchParams.get('min'))) ? Number(u.searchParams.get('min')) : 50
@@ -317,4 +330,8 @@ http.createServer(async (req, res) => {
     const msg = e.status === 404 ? 'CoinGecko does not know this token on Solana.' : `Something failed: ${String(e.message || e).slice(0, 140)}`
     send(res, e.status === 404 ? 404 : 502, { error: msg })
   }
-}).listen(PORT, () => console.log(`Unmask on http://localhost:${PORT} · CoinGecko key ${CG_KEY ? 'set' : 'MISSING'} · RPC ${new URL(RPC).host}`))
+}).listen(PORT, () => {
+  const self = process.env.RENDER_EXTERNAL_URL
+  if (self) setInterval(() => fetch(`${self}/health`).catch(() => {}), 10 * 60e3)
+  console.log(`Unmask on http://localhost:${PORT} · CoinGecko key ${CG_KEY ? 'set' : 'MISSING'} · RPC ${new URL(RPC).host}`)
+})
