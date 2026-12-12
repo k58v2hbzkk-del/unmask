@@ -127,8 +127,8 @@ async function unmask(mint, { minUsd = 50 } = {}) {
   // wallet knowledge from CoinGecko
   const know = new Map()
   const learn = (addr, patch) => know.set(addr, { ...(know.get(addr) || {}), ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v != null)) })
-  for (const t of [...sellersTT, ...buyersTT]) learn(t.address, { label: t.label || null, labelType: t.type || null, avgBuy: num(t.average_buy_price_usd), avgSell: num(t.average_sell_price_usd), realized: num(t.realized_pnl_usd), balance: num(t.token_balance), totalBuyUsd: num(t.total_buy_usd), totalSellUsd: num(t.total_sell_usd) })
-  for (const h of holdersRaw) learn(h.address, { label: h.label || null, holdPct: num(h.percentage), avgBuy: num(h.average_buy_price_usd), balance: num(h.amount) })
+  for (const t of [...sellersTT, ...buyersTT]) learn(t.address, { label: t.label || null, labelType: t.type || null, avgBuy: num(t.average_buy_price_usd), avgSrc: t.average_buy_price_usd != null ? 'CoinGecko top traders' : null, avgSell: num(t.average_sell_price_usd), realized: num(t.realized_pnl_usd), balance: num(t.token_balance), totalBuyUsd: num(t.total_buy_usd), totalSellUsd: num(t.total_sell_usd) })
+  for (const h of holdersRaw) learn(h.address, { label: h.label || null, holdPct: num(h.percentage), avgBuy: num(h.average_buy_price_usd), avgSrc: h.average_buy_price_usd != null ? 'CoinGecko top holders' : null, balance: num(h.amount) })
 
   // relayer / router guard: an address that signs a large share of all trades is infrastructure, not a person
   const signCount = {}
@@ -156,7 +156,7 @@ async function unmask(mint, { minUsd = 50 } = {}) {
     const at = j?.data?.attributes
     if (!at) return
     const ts = (at.token_stats || []).find((x) => x.address === mint)
-    learn(w.address, { avgBuy: ts ? num(ts.average_buy_price_usd) : null, totalRealized: num(at.total_realized_pnl_usd), totalTokens: num(at.total_tokens), tokenRealized: ts ? num(ts.realized_pnl_usd) : null })
+    learn(w.address, { avgBuy: ts ? num(ts.average_buy_price_usd) : null, avgSrc: ts && ts.average_buy_price_usd != null ? 'CoinGecko wallet PnL' : null, totalRealized: num(at.total_realized_pnl_usd), totalTokens: num(at.total_tokens), tokenRealized: ts ? num(ts.realized_pnl_usd) : null })
     w.pnlChecked = true
   })
 
@@ -182,7 +182,7 @@ async function unmask(mint, { minUsd = 50 } = {}) {
     if (w.buys >= 1 && w.sells >= 1 && w.buyUsd > 0 && w.sellUsd > 0 && Math.min(w.buyUsd, w.sellUsd) / Math.max(w.buyUsd, w.sellUsd) >= 0.6 && !k.avgBuy) return { tag: 'flipper', name: 'Quick flipper', reasons: [`bought $${Math.round(w.buyUsd)} and sold $${Math.round(w.sellUsd)} inside this window: in and out, not a long-term holder`] }
     let tag = 'unknown', name = 'Unknown'
     const mult = k.avgBuy && token.price ? token.price / k.avgBuy : null
-    if (mult != null && mult >= 3) { tag = 'early'; name = `Early buyer · ${fmtX(mult)}`; reasons.push(`average buy $${k.avgBuy.toPrecision(3)} vs $${token.price.toPrecision(3)} now (CoinGecko top traders/holders)`) }
+    if (mult != null && mult >= 3) { tag = 'early'; name = `Early buyer · ${fmtX(mult)}`; reasons.push(`average buy $${k.avgBuy.toPrecision(3)} vs $${token.price.toPrecision(3)} now (${k.avgSrc || 'CoinGecko'})`) }
     else if ((k.holdPct || 0) >= 1 || (token.supply && k.balance && k.balance / token.supply >= 0.01)) { tag = 'whale'; name = 'Whale'; reasons.push(`holds ${(k.holdPct || (k.balance / token.supply) * 100).toFixed(1)}% of supply`) }
     else if (mult != null && mult < 1) { tag = 'loss'; name = `Selling at a loss · ${Math.round((1 - mult) * 100)}% down`; reasons.push(`average buy $${k.avgBuy.toPrecision(3)}, above today's price`) }
     else if (mult != null) { tag = 'trader'; name = 'Trader'; reasons.push(`average buy $${k.avgBuy.toPrecision(3)}`) }

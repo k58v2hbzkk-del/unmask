@@ -12,9 +12,9 @@ Built for Long Tail (CoinGecko API × Superteam), **Trading & Financial Markets*
 
 ## Screenshots
 
-| Home | A live result | Wallet cards |
-|---|---|---|
-| ![Home](docs/home.png) | ![Result](docs/result.png) | ![Wallets](docs/wallets.png) |
+| Home | A live result ($TWO) | Who's selling | More wallets |
+|---|---|---|---|
+| ![Home](docs/home.png) | ![Result](docs/result.png) | ![Wallets](docs/wallets.png) | ![More wallets](docs/wallets2.png) |
 
 ## Who it's for
 

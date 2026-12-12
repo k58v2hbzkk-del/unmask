@@ -6,7 +6,7 @@
   const usd = (n) => n == null ? '—' : n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `$${(n / 1e3).toFixed(1)}K` : `$${Math.round(n)}`
   const price = (n) => n == null ? '—' : n >= 1 ? `$${n.toLocaleString('en-US', { maximumFractionDigits: 3 })}` : `$${Number(n).toPrecision(3)}`
   const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago` }
-  const age = (s) => { const h = (Date.now() / 1000 - s) / 3600; return h < 48 ? `${Math.max(1, Math.round(h))} hours old` : h < 24 * 60 ? `${Math.round(h / 24)} days old` : `${Math.round(h / 24 / 30)} months old` }
+  const age = (s) => { const h = (Date.now() / 1000 - s) / 3600; return h < 1.5 ? '1 hour old' : h < 48 ? `${Math.round(h)} hours old` : h < 24 * 60 ? `${Math.round(h / 24)} days old` : `${Math.round(h / 24 / 30)} months old` }
   const toast = (t) => { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2400) }
   const img = (t, cls = '') => t.image ? `<img src="${esc(t.image)}" alt="" class="${cls}" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;ph&quot;></span>'">` : '<span class="ph"></span>'
 
@@ -79,7 +79,7 @@
       const reasons = [...x.reasons]
       if (x.origin?.checked) {
         if (x.origin.complete && x.origin.firstSeen && !reasons.some((r) => / old$/.test(r))) reasons.push(`wallet is ${age(x.origin.firstSeen)}`)
-        else if (x.origin.firstSeen) reasons.push(`very active wallet: 3,000+ transactions, the oldest we read is from ${age(x.origin.firstSeen).replace(' old', ' ago')}`)
+        else if (x.origin.firstSeen) reasons.push(`very active wallet: 1,000+ transactions, its 1,000th most recent was ${age(x.origin.firstSeen).replace(' old', ' ago')}`)
         if (x.origin.funder) reasons.push(`first funded by ${short(x.origin.funder)}`)
       } else if (x.origin && !x.origin.checked) reasons.push('Solana was busy, wallet age not checked this time')
       if (x.other > 0) reasons.push(`also ${side === 'sells' ? 'bought' : 'sold'} ${usd(x.other)} in this window`)
