@@ -12,6 +12,7 @@ const CG_KEY = process.env.COINGECKO_API_KEY || ''
 const CG_BASE = process.env.COINGECKO_API_URL || 'https://pro-api.coingecko.com/api/v3'
 const RPC = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com'
 const SITE = join(process.cwd(), 'site')
+const PUBLIC_RPC = /api\.mainnet-beta\.solana\.com/.test(RPC)
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
@@ -36,7 +37,7 @@ const cg = (path, params = {}) => {
 let rpcCalls = 0
 async function rpc(method, params) {
   rpcCalls++
-  const j = await getJSON(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }, 2)
+  const j = await getJSON(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }, PUBLIC_RPC ? 4 : 2)
   if (j.error) throw new Error(`${method}: ${j.error.message}`)
   return j.result
 }
@@ -144,10 +145,21 @@ async function unmask(mint, { minUsd = 50 } = {}) {
   const wallets = [...byWallet.values()]
 
   // 4 · Solana checks for the biggest sellers and buyers (age, first funder)
-  const topSellers = wallets.filter((w) => w.sellUsd > 0).sort((x, y) => y.sellUsd - x.sellUsd).slice(0, 12)
-  const topBuyers = wallets.filter((w) => w.buyUsd > 0).sort((x, y) => y.buyUsd - x.buyUsd).slice(0, 8)
+  const topSellers = wallets.filter((w) => w.sellUsd > 0).sort((x, y) => y.sellUsd - x.sellUsd).slice(0, PUBLIC_RPC ? 8 : 12)
+  const topBuyers = wallets.filter((w) => w.buyUsd > 0).sort((x, y) => y.buyUsd - x.buyUsd).slice(0, PUBLIC_RPC ? 4 : 8)
   const toCheck = [...new Map([...topSellers, ...topBuyers].map((w) => [w.address, w])).values()]
-  await pool(toCheck, 3, async (w) => { w.origin = await safe(`origin ${w.address.slice(0, 4)}`, () => walletOrigin(w.address), { checked: false }) })
+  await pool(toCheck, PUBLIC_RPC ? 1 : 3, async (w) => { w.origin = await safe(`origin ${w.address.slice(0, 4)}`, () => walletOrigin(w.address), { checked: false }) })
+  // CoinGecko wallet PnL: each big wallet's own history on this token (buy price) and overall track record
+  const needPnl = toCheck.filter((w) => !(know.get(w.address) || {}).avgBuy).slice(0, 14)
+  await pool(needPnl, 3, async (w) => {
+    const j = await safe(`wallet pnl ${w.address.slice(0, 4)}`, () => cached(`pnl:${w.address}`, 30 * 60e3, () => cg(`/onchain/wallets/${w.address}/pnl`, { networks: 'solana', per_page: 300, sort: 'total_sell_usd_desc' })), null)
+    const at = j?.data?.attributes
+    if (!at) return
+    const ts = (at.token_stats || []).find((x) => x.address === mint)
+    learn(w.address, { avgBuy: ts ? num(ts.average_buy_price_usd) : null, totalRealized: num(at.total_realized_pnl_usd), totalTokens: num(at.total_tokens), tokenRealized: ts ? num(ts.realized_pnl_usd) : null })
+    w.pnlChecked = true
+  })
+
   // shared funders → linked wallets (ignoring hubs)
   const funders = {}
   for (const w of toCheck) if (w.origin?.funder) (funders[w.origin.funder] ||= []).push(w.address)
@@ -167,12 +179,15 @@ async function unmask(mint, { minUsd = 50 } = {}) {
     if (k.label) return { tag: 'labelled', name: k.label, reasons: [`CoinGecko labels this address "${k.label}"`] }
     if (signCount[w.address] >= Math.max(25, trades.length * 0.25)) return { tag: 'relayer', name: 'Router / relayer', reasons: [`signed ${signCount[w.address]} of ${trades.length} trades: infrastructure, not one person`] }
     if (w.buys >= 3 && w.sells >= 3) return { tag: 'bot', name: 'Bot', reasons: [`${w.buys} buys and ${w.sells} sells in this window`] }
+    if (w.buys >= 1 && w.sells >= 1 && w.buyUsd > 0 && w.sellUsd > 0 && Math.min(w.buyUsd, w.sellUsd) / Math.max(w.buyUsd, w.sellUsd) >= 0.6 && !k.avgBuy) return { tag: 'flipper', name: 'Quick flipper', reasons: [`bought $${Math.round(w.buyUsd)} and sold $${Math.round(w.sellUsd)} inside this window: in and out, not a long-term holder`] }
     let tag = 'unknown', name = 'Unknown'
     const mult = k.avgBuy && token.price ? token.price / k.avgBuy : null
     if (mult != null && mult >= 3) { tag = 'early'; name = `Early buyer · ${fmtX(mult)}`; reasons.push(`average buy $${k.avgBuy.toPrecision(3)} vs $${token.price.toPrecision(3)} now (CoinGecko top traders/holders)`) }
     else if ((k.holdPct || 0) >= 1 || (token.supply && k.balance && k.balance / token.supply >= 0.01)) { tag = 'whale'; name = 'Whale'; reasons.push(`holds ${(k.holdPct || (k.balance / token.supply) * 100).toFixed(1)}% of supply`) }
     else if (mult != null && mult < 1) { tag = 'loss'; name = `Selling at a loss · ${Math.round((1 - mult) * 100)}% down`; reasons.push(`average buy $${k.avgBuy.toPrecision(3)}, above today's price`) }
     else if (mult != null) { tag = 'trader'; name = 'Trader'; reasons.push(`average buy $${k.avgBuy.toPrecision(3)}`) }
+    if (k.totalRealized != null && Math.abs(k.totalRealized) >= 1000) reasons.push(`${k.totalRealized >= 0 ? '+' : '−'}$${Math.round(Math.abs(k.totalRealized)).toLocaleString('en-US')} realized across ${k.totalTokens || 'many'} Solana tokens (CoinGecko wallet PnL)`)
+    if (k.totalRealized >= 50000 && (tag === 'unknown' || tag === 'trader')) { tag = 'pro'; name = 'Profitable trader' }
     if (linkedOf.has(w.address)) { const g = linkGroups[linkedOf.get(w.address)]; reasons.push(`funded by the same wallet as ${g.wallets.length - 1} other ${w.sellUsd >= w.buyUsd ? 'seller' : 'trader'}${g.wallets.length > 2 ? 's' : ''}`); if (tag === 'unknown' || tag === 'trader') { tag = 'linked'; name = 'Linked wallets' } }
     const o = w.origin
     if (o?.checked && o.complete && o.firstSeen && now / 1000 - o.firstSeen < 3 * 86400) { reasons.push(`wallet is ${Math.max(1, Math.round((now / 1000 - o.firstSeen) / 3600))} hours old`); if (tag === 'unknown') { tag = 'fresh'; name = 'Fresh wallet' } }
@@ -203,23 +218,26 @@ async function unmask(mint, { minUsd = 50 } = {}) {
   else if (!enough) verdict = `Only ${trades.length} trades to read. Not enough to say who's selling.`
   else {
     const parts = []
-    const early = share(sells, ['early']), whale = share(sells, ['whale']), linked = share(sells, ['linked']), fresh = share(sells, ['fresh']), bot = share(sells, ['bot', 'relayer']), loss = share(sells, ['loss'])
+    const flip = share(sells, ['flipper']), early = share(sells, ['early']), whale = share(sells, ['whale']), linked = share(sells, ['linked']), fresh = share(sells, ['fresh']), bot = share(sells, ['bot', 'relayer']), loss = share(sells, ['loss'])
     if (early >= 10) parts.push(`${pct(early)} from early buyers taking profit`)
     if (whale >= 10) parts.push(`${pct(whale)} from whales`)
     if (linked >= 5) parts.push(`${pct(linked)} from linked wallets that share a funder`)
     if (fresh >= 10) parts.push(`${pct(fresh)} from wallets less than 3 days old`)
     if (loss >= 10) parts.push(`${pct(loss)} from people selling at a loss`)
     if (bot >= 15) parts.push(`${pct(bot)} from bots`)
+    if (flip >= 15) parts.push(`${pct(flip)} from quick flippers who bought in the same window`)
     verdict = parts.length ? `Of the selling in the last ${window.minutes >= 120 ? Math.round(window.minutes / 60) + ' hours' : window.minutes + ' minutes'}: ${parts.join(', ')}.` : `No group stands out among the sellers in the last ${window.minutes >= 120 ? Math.round(window.minutes / 60) + ' hours' : window.minutes + ' minutes'}.`
   }
+  const coverage = Math.round(100 - share(sells, ['unknown']))
+  if (enough) verdict += ` We could identify ${coverage}% of the selling.`
   const pressure = sells.totalUsd + buys.totalUsd ? Math.round(sells.totalUsd / (sells.totalUsd + buys.totalUsd) * 100) : null
 
   return {
-    token, verdict, enough, window, pressure, tradesRead: trades.length, tradesSource, minUsd,
+    token, verdict, coverage, enough, window, pressure, tradesRead: trades.length, tradesSource, minUsd,
     sells, buys, linkGroups: linkGroups.map((g) => ({ funder: g.funder, wallets: g.wallets })),
-    checks: { walletsChecked: toCheck.filter((w) => w.origin?.checked).length, walletsTried: toCheck.length, rpcCalls },
+    checks: { walletsChecked: toCheck.filter((w) => w.origin?.checked).length, walletsTried: toCheck.length, pnlChecked: toCheck.filter((w) => w.pnlChecked).length, rpcCalls },
     errors, ms: Date.now() - t0, at: new Date().toISOString(),
-    sources: 'Trades, top traders and top holders: CoinGecko API (onchain). Wallet age and first funder: Solana mainnet RPC.',
+    sources: 'Trades, top traders, top holders and wallet PnL: CoinGecko API (onchain). Wallet age and first funder: Solana mainnet RPC.',
   }
 }
 

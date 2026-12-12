@@ -15,7 +15,7 @@ a{color:inherit;text-decoration:none}button{font:inherit;color:inherit;backgroun
 .intro-logo .wm{font-size:22px;color:var(--red);letter-spacing:.42em;margin-right:-.42em}
 .intro-logo>*{animation:glitch 1.1s steps(1) both}
 @keyframes glitch{0%{opacity:0;filter:none;transform:none}8%{opacity:1;transform:translateX(-6px);filter:drop-shadow(6px 0 0 #19E3E3) drop-shadow(-6px 0 0 #E5262E)}16%{transform:translateX(5px) skewX(-8deg);filter:drop-shadow(-5px 0 0 #19E3E3) drop-shadow(5px 0 0 #fff)}24%{transform:translateX(-2px);filter:drop-shadow(3px 0 0 #19E3E3)}32%{opacity:.4;transform:translateX(8px) skewX(10deg)}40%{opacity:1;transform:none;filter:drop-shadow(-3px 0 0 #19E3E3) drop-shadow(3px 0 0 #E5262E)}52%,100%{opacity:1;transform:none;filter:none}}
-.top{position:fixed;inset:0 0 auto;z-index:20;display:flex;align-items:center;justify-content:space-between;padding:20px clamp(18px,4vw,56px);background:linear-gradient(rgba(10,10,12,.92),rgba(10,10,12,0))}
+.top{position:fixed;inset:0 0 auto;z-index:20;display:flex;align-items:center;justify-content:space-between;padding:16px clamp(18px,4vw,56px);background:rgba(10,10,12,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
 .top nav{display:flex;gap:28px;font-size:13px;color:var(--mute)}
 .top nav a:hover{color:var(--text)}
 .hero{position:relative;min-height:100svh;padding:140px 20px 0;text-align:center;overflow:hidden}

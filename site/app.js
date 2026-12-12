@@ -16,7 +16,9 @@
     linked: { name: 'Linked wallets', c: '#8B5CF6' },
     fresh: { name: 'Fresh wallets', c: '#E9A23B', dark: 1 },
     loss: { name: 'Selling at a loss', c: '#2E8B57' },
+    pro: { name: 'Profitable traders', c: '#C9A227', dark: 1 },
     trader: { name: 'Traders (price known)', c: '#6B6B75' },
+    flipper: { name: 'Quick flippers', c: '#4E7A6E' },
     bot: { name: 'Bots', c: '#3A3A42' },
     relayer: { name: 'Routers', c: '#2A2A30' },
     labelled: { name: 'Exchanges & pools', c: '#3E6B55' },
@@ -59,7 +61,7 @@
     $('#tokhead').innerHTML = `${img(t)}<div><b>$${esc(t.symbol || '?')}</b><span>${esc(t.name || '')} · ${price(t.price)} · liquidity ${usd(t.liquidity)}</span></div><a href="https://solscan.io/token/${esc(t.address)}" target="_blank" rel="noopener">${short(t.address)} ↗</a>`
     $('#verdict').innerHTML = esc(D.verdict).replace(/(\d+%)/g, '<b>$1</b>')
     const w = D.window
-    $('#meta').innerHTML = `<span class="badge ${D.enough ? '' : 'low'}">${D.enough ? 'enough data' : 'small sample'}</span>Read <b>${D.tradesRead}</b> trades over $${D.minUsd}${w ? ` covering the last <b>${w.minutes >= 120 ? Math.round(w.minutes / 60) + ' hours' : w.minutes + ' minutes'}</b>` : ''}. Checked <b>${D.checks.walletsChecked}</b> of ${D.checks.walletsTried} big wallets on Solana. ${D.cached ? 'Cached, ' : ''}updated ${ago(Date.parse(D.at))}.`
+    $('#meta').innerHTML = `<span class="badge ${D.enough ? '' : 'low'}">${D.enough ? 'enough data' : 'small sample'}</span>Read <b>${D.tradesRead}</b> trades over $${D.minUsd}${w ? ` covering the last <b>${w.minutes >= 120 ? Math.round(w.minutes / 60) + ' hours' : w.minutes + ' minutes'}</b>` : ''}. Looked up <b>${D.checks.pnlChecked ?? 0}</b> wallet histories on CoinGecko and checked <b>${D.checks.walletsChecked}</b> of ${D.checks.walletsTried} big wallets on Solana. ${D.cached ? 'Cached, ' : ''}updated ${ago(Date.parse(D.at))}.`
     // mix bar
     const mix = S.mix.filter((m) => m.share > 0)
     $('#mix').innerHTML = mix.length ? mix.map((m) => `<div style="flex:${m.share};background:${TAG[m.tag]?.c || '#999'};${TAG[m.tag]?.dark ? 'color:#000' : ''}" title="${TAG[m.tag]?.name}: ${m.share}%">${m.share >= 8 ? Math.round(m.share) + '%' : ''}</div>`).join('') : '<div style="flex:1;color:var(--mute)">no trades on this side</div>'
@@ -76,9 +78,9 @@
       const reasons = [...x.reasons]
       if (x.origin?.checked) {
         if (x.origin.complete && x.origin.firstSeen && !reasons.some((r) => / old$/.test(r))) reasons.push(`wallet is ${age(x.origin.firstSeen)}`)
-        else if (x.origin.firstSeen) reasons.push(`wallet is older than ${age(x.origin.firstSeen).replace(' old', '')} (history too long to read fully)`)
+        else if (x.origin.firstSeen) reasons.push(`very active wallet: 3,000+ transactions, the oldest we read is from ${age(x.origin.firstSeen).replace(' old', ' ago')}`)
         if (x.origin.funder) reasons.push(`first funded by ${short(x.origin.funder)}`)
-      } else if (x.origin && !x.origin.checked) reasons.push('Solana check did not answer in time')
+      } else if (x.origin && !x.origin.checked) reasons.push('Solana was busy, wallet age not checked this time')
       if (x.other > 0) reasons.push(`also ${side === 'sells' ? 'bought' : 'sold'} ${usd(x.other)} in this window`)
       if (!reasons.length) reasons.push('no buy price or wallet history to go on')
       return `<li class="w"><div><span class="tag" style="background:${TAG[x.tag]?.c};${TAG[x.tag]?.dark ? 'color:#000' : ''}">${esc(x.name)}</span><a class="addr" href="https://solscan.io/account/${esc(x.address)}" target="_blank" rel="noopener">${short(x.address)} ↗</a></div><div class="usd">${usd(x.usd)}<small>${x.trades} ${side === 'sells' ? 'sell' : 'buy'}${x.trades > 1 ? 's' : ''}</small></div><ul>${reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul><div class="txs">${x.txs.map((tx) => `<a href="https://solscan.io/tx/${esc(tx.tx)}" target="_blank" rel="noopener">${usd(tx.usd)} ${tx.kind} · ${ago(tx.at)} ↗</a>`).join('')}</div></li>`
