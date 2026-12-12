@@ -53,6 +53,12 @@
       <div class="tabs" id="tabs"><button data-s="sells" class="on">Who's selling to you</button><button data-s="buys">Who's buying from you</button></div>
       <label class="minsel">trades over <select id="min"><option value="10">$10</option><option value="50" selected>$50</option><option value="200">$200</option><option value="1000">$1,000</option></select></label>
     </div>
+    <div class="plan" id="plan">
+      <div class="planhead"><b id="planTitle">Before you buy</b><label class="amt">$<input id="amt" type="number" inputmode="decimal" min="1" max="10000000" step="any" value="100" aria-label="Amount in US dollars"></label><div class="presets" id="presets"><button data-v="50">$50</button><button data-v="100">$100</button><button data-v="500">$500</button><button data-v="1000">$1K</button><button data-v="5000">$5K</button></div></div>
+      <p class="signal" id="signal"></p>
+      <ul class="facts" id="facts"></ul>
+      <p class="fine" id="fine"></p>
+    </div>
     <div class="mix" id="mix"></div>
     <div class="legend" id="legend"></div>
     <div class="pressure" id="pressure"></div>
@@ -64,11 +70,12 @@
 </section>
 
 <section class="how" id="how">
-  <h2 class="stagger" data-on="view">Three questions about every seller.</h2>
+  <h2 class="stagger" data-on="view">Four questions before you trade.</h2>
   <div class="cards">
     <article class="card fade" data-on="view"><span class="num">01</span><h4>What did they pay?</h4><p>CoinGecko gives each big wallet's average buy price. Someone who bought forty times cheaper than you is an early buyer. Someone holding one percent or more is a whale.</p></article>
     <article class="card fade" data-on="view"><span class="num">02</span><h4>How old is the wallet, and who funded it?</h4><p>We read each big seller's first transaction on Solana. Wallets a few hours old are fresh. Wallets first funded by the same address are linked, often one person with several wallets.</p></article>
     <article class="card fade" data-on="view"><span class="num">03</span><h4>Is it even a person?</h4><p>A wallet buying and selling all day is a bot. An address signing a big share of all trades is a router. Exchanges and pools carry CoinGecko labels. None of them count as people.</p></article>
+    <article class="card fade" data-on="view"><span class="num">04</span><h4>How big should your trade be?</h4><p>Type your amount. From the biggest pool's size we estimate your price impact, the largest trade that stays under 1%, and how your trade compares with everyone else's in the same window.</p></article>
   </div>
   <div class="rules fade" data-on="view">
     <h4>What we won't do</h4>

@@ -44,7 +44,7 @@
     history.replaceState(null, '', `?t=${mint}`)
     const r = $('#result'); r.hidden = false
     $('#tokhead').innerHTML = ''; $('#verdict').innerHTML = ''; $('#meta').innerHTML = '<span class="loading"><span class="spin"></span>Reading trades from CoinGecko and checking wallets on Solana… (10–30 s)</span>'
-    ;['#mix', '#legend', '#pressure', '#links', '#wallets', '#src'].forEach((s) => ($(s).innerHTML = ''))
+    ;['#mix', '#legend', '#pressure', '#links', '#wallets', '#src', '#signal', '#facts', '#fine'].forEach((s) => ($(s).innerHTML = ''))
     r.scrollIntoView({ behavior: 'smooth', block: 'start' })
     try {
       const res = await fetch(`/api/unmask?token=${encodeURIComponent(mint)}&min=${$('#min').value}${again ? '&t=' + Date.now() : ''}`)
@@ -86,8 +86,74 @@
       if (!reasons.length) reasons.push('no buy price or wallet history to go on')
       return `<li class="w"><div><span class="tag" style="background:${TAG[x.tag]?.c};${TAG[x.tag]?.dark ? 'color:#000' : ''}">${esc(x.name)}</span><a class="addr" href="https://solscan.io/account/${esc(x.address)}" target="_blank" rel="noopener">${short(x.address)} ↗</a></div><div class="usd">${usd(x.usd)}<small>${x.trades} ${side === 'sells' ? 'sell' : 'buy'}${x.trades > 1 ? 's' : ''}</small></div><ul>${reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul><div class="txs">${x.txs.map((tx) => `<a href="https://solscan.io/tx/${esc(tx.tx)}" target="_blank" rel="noopener">${usd(tx.usd)} ${tx.kind} · ${ago(tx.at)} ↗</a>`).join('')}</div></li>`
     }).join('') : '<li class="muted">No trades on this side in the window.</li>'
+    plan()
     $('#src').textContent = `${D.sources} Trades read from the ${D.tradesSource === 'token' ? 'token' : 'top pools'} over the last 24 hours (CoinGecko returns the latest trades above the size you pick).${D.errors?.length ? ' Some checks failed: ' + D.errors.length + '.' : ''}`
   }
+
+  /* ---------- before you trade: decide and size, from the numbers above ---------- */
+  const pc = (v) => v >= 10 ? `${Math.round(v)}%` : v >= 1 ? `${v.toFixed(1)}%` : v >= 0.1 ? `${v.toFixed(2)}%` : 'under 0.1%'
+  const about = (v) => v < 0.1 ? 'under 0.1%' : `about ${pc(v)}`
+  const join = (a) => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`
+  const span = () => { const w = D.window; return w ? (w.minutes >= 120 ? `${Math.round(w.minutes / 60)} hours` : `${w.minutes} minutes`) : 'this window' }
+  function plan() {
+    if (!D) return
+    const buying = side === 'sells' // "who's selling to you" = you are buying
+    $('#planTitle').textContent = buying ? 'Before you buy' : 'Before you sell'
+    let A = Number($('#amt').value)
+    if (!isFinite(A) || A <= 0) { $('#signal').className = 'signal na'; $('#signal').textContent = 'Type how many dollars you want to trade.'; $('#facts').innerHTML = ''; $('#fine').textContent = ''; return }
+    A = Math.min(A, 1e7)
+    ;[...$('#presets').children].forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === A))
+    const S = buying ? D.sells : D.buys
+    const sh = (tags) => S.mix.filter((m) => tags.includes(m.tag)).reduce((x, m) => x + m.share, 0)
+    const named = (tags, words) => tags.map((t, i) => sh([t]) >= 3 ? words[i] : null).filter(Boolean)
+    const known = 100 - sh(['unknown'])
+
+    // 1 · the signal: only from groups we measured on the other side of this trade
+    let level, text
+    if (!D.enough || !S.trades) {
+      level = 'na'; text = !S.trades ? `No ${buying ? 'selling' : 'buying'} in ${span()} to judge. Start small and check again.` : `Only ${D.tradesRead} trades to read, too few to judge who is on the other side. Start small.`
+    } else if (buying) {
+      const tags = ['early', 'linked', 'fresh', 'whale'], risk = sh(tags), who = join(named(tags, ['early buyers', 'linked wallets', 'fresh wallets', 'whales']))
+      const p = D.pressure ?? 50
+      if (risk >= 40 || (risk >= 20 && p >= 65)) { level = 'high'; text = `<b>Careful.</b> ${pc(risk)} of the selling comes from ${who}. Your buy would take the coins they are exiting.` }
+      else if (risk >= 20 || p >= 60) { level = 'mid'; text = risk >= 20 ? `<b>Mixed.</b> ${pc(risk)} of the selling comes from ${who}.` : `<b>Mixed.</b> Selling is ${p}% of all volume we read, but no risky group leads it.` }
+      else { level = 'low'; text = `<b>Calm.</b> The sellers look like ordinary traders: ${risk >= 1 ? `only ${pc(risk)} from ${who || 'early buyers, linked or fresh wallets'}` : 'no early buyers, linked or fresh wallets among them'}.` }
+    } else {
+      const fake = sh(['bot', 'relayer', 'flipper']), coord = sh(['linked', 'fresh'])
+      const who = join(named(['bot', 'relayer', 'flipper', 'linked', 'fresh'], ['bots', 'routers', 'quick flippers', 'linked wallets', 'fresh wallets']))
+      const real = fake + coord
+      if (real >= 50) { level = 'high'; text = `<b>Thin real demand.</b> ${pc(real)} of the buying comes from ${who}. There are fewer real buyers than the volume suggests.` }
+      else if (real >= 25) { level = 'mid'; text = `<b>Mixed.</b> ${pc(real)} of the buying comes from ${who}.` }
+      else { level = 'low'; text = `<b>Real buyers.</b> ${real >= 1 ? `Only ${pc(real)} of the buying comes from ${who}` : 'No bots, flippers, linked or fresh wallets among the buyers'}.` }
+    }
+    if (level === 'low' && known < 50) { level = 'na'; text = `<b>Unclear.</b> We could only identify ${Math.round(known)}% of the ${buying ? 'selling' : 'buying'}, too little to call it calm. Start small.` }
+    else if (level !== 'na' && known < 50) text += ` We could only identify ${Math.round(known)}% of it, so treat this as partial.`
+    $('#signal').className = `signal ${level}`; $('#signal').innerHTML = text
+
+    // 2 · size: constant-product estimate on the deepest pool (x = its dollar side, half of reserve)
+    const facts = [], P = D.market?.pool
+    if (P && P.liquidity >= 1000) {
+      const x = P.liquidity / 2, a = A / x
+      const cost = buying ? a * 100 : (a / (1 + a)) * 100
+      const move = buying ? ((1 + a) ** 2 - 1) * 100 : (1 - 1 / (1 + a) ** 2) * 100
+      const ok = x * 0.01, safe = A <= ok
+      facts.push(`<b>Price impact: ${about(cost)}.</b> A ${usd(A)} ${buying ? 'buy' : 'sell'} in the biggest pool (${esc(P.name)}, ${usd(P.liquidity)}) ${buying ? 'pays' : 'gets'} ${about(cost)} ${buying ? 'more' : 'less'} than today's price, and moves the price ${buying ? 'up' : 'down'} ${about(move)}.`)
+      facts.push(safe ? `<b>Size is fine.</b> Up to about ${usd(ok)} keeps the price impact under 1%.` : `<b>Size down to about ${usd(ok)}</b> to keep the price impact under 1%. Splitting into smaller trades only helps if you wait for new ${buying ? 'sellers' : 'buyers'} between them.`)
+    } else facts.push(`<b>Pool size unknown or tiny.</b> CoinGecko shows no pool with at least $1K, so we can't estimate price impact. Treat this coin as very hard to exit.`)
+
+    // 3 · your trade next to the market we read
+    const sizes = D.market?.sizes || []
+    if (sizes.length >= 5) {
+      const below = sizes.filter((v) => v < A).length / sizes.length * 100
+      const where = below === 0 ? `smaller than all ${sizes.length} trades over $${D.minUsd}` : below === 100 ? `bigger than all ${sizes.length} trades over $${D.minUsd}` : `bigger than ${Math.max(1, Math.min(99, Math.round(below)))}% of the ${sizes.length} trades over $${D.minUsd}`
+      facts.push(`<b>Your ${usd(A)} is ${where}</b> we read in the last ${span()}.`)
+    }
+    if (S.totalUsd > 0) facts.push(`<b>It equals ${pc(A / S.totalUsd * 100)} of all ${buying ? 'selling' : 'buying'}</b> in that time (${usd(S.totalUsd)}).`)
+    $('#facts').innerHTML = facts.map((f) => `<li>${f}</li>`).join('')
+    $('#fine').textContent = `Estimate from the biggest pool's size using x·y=k math, before swap fees. ${(D.market?.pools || 1) > 1 ? `Concentrated pools and routing across ${D.market.pools} pools` : 'Concentrated pools'} can make the real impact smaller or bigger. The quote in your swap app is final. Not financial advice.`
+  }
+  $('#amt').oninput = plan
+  $('#presets').onclick = (e) => { const b = e.target.closest('button'); if (b) { $('#amt').value = b.dataset.v; plan() } }
 
   /* ---------- share card ---------- */
   $('#share').onclick = () => {

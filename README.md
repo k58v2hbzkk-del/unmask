@@ -23,7 +23,12 @@ Anyone about to buy (or sell) a Solana token. A chart shows the price. It doesn'
 ## What you see
 
 - **The verdict**: one sentence for the sellers and one for the buyers, built only from what was measured, ending with how much of the volume could be identified ("We could identify 74% of it").
-- **Who's selling to you / who's buying from you**: a bar split by group (early buyers, whales, linked wallets, fresh wallets, people selling at a loss, traders, bots, routers, exchanges & pools, unknown) with the dollar share of each.
+- **Before you buy / before you sell**: type your amount ($50 to $5K presets, or any number). You get:
+  - a one-line signal from the other side of your trade: *Careful* (40%+ of the selling is early buyers, linked, fresh or whale wallets), *Mixed*, *Calm*, or *Unclear* when too little could be identified. On the sell side it checks whether the buyers are real or mostly bots, flippers and linked wallets.
+  - your **price impact** in the biggest pool, and how far your trade moves the price
+  - the **largest size that keeps price impact under 1%**
+  - your trade next to the market: bigger than X% of the trades read, and Y% of all selling (or buying) in that window
+- **Who's selling to you / who's buying from you**: a bar split by group (early buyers, whales, linked wallets, fresh wallets, underwater holders, profitable traders, quick flippers, traders, bots, routers, exchanges & pools, unknown) with the dollar share of each.
 - **Selling pressure**: sell volume as a share of all volume read.
 - **Linked wallets**: wallets first funded by the same address, drawn as a small graph.
 - **Every big wallet**: its label, the reasons for that label, wallet age, first funder, and links to its actual trades on Solscan.
@@ -44,6 +49,10 @@ Anyone about to buy (or sell) a Solana token. A chart shows the price. It doesn'
 | `/onchain/networks/solana/tokens/multi/{mints}` | Names and prices for the coins in a connected wallet |
 
 "Data by CoinGecko API" is shown in the header, the footer, under every result and on every share image.
+
+### How the trade box works
+
+Price impact uses the deepest pool's `reserve_in_usd` from CoinGecko. The dollar side of the pool is `x = reserve / 2`. For a buy of `A` dollars: you pay `A / x` above today's price on average, and the price moves up `(1 + A/x)² − 1`. For a sell: you get `(A/x) / (1 + A/x)` less, and the price drops `1 − 1/(1 + A/x)²`. The 1% size is `0.01 × x`. Concentrated-liquidity pools and multi-pool routing can make the real number smaller or bigger, so it is labelled as an estimate.
 
 ## How Solana is used
 
@@ -83,6 +92,10 @@ Anyone about to buy (or sell) a Solana token. A chart shows the price. It doesn'
 | Free hosting falls asleep | The server pings its own public address every 10 minutes |
 | Example cards on the home page could be mistaken for data | They are labelled as examples; every result is read live |
 | Unfair names | Labels describe what a wallet did, never who someone is |
+| A price-impact number that looks like a live quote | Shown as "about X%", from the biggest pool only, with the x·y=k method, "before fees" and "your swap app's quote is final" written under it |
+| Splitting a big order as fake comfort | It says splitting only helps if new sellers (or buyers) arrive between the pieces; the honest fix it gives is a smaller size |
+| A "Calm" signal on thin evidence | Under 50% identified it says *Unclear*, and under 20 trades it won't judge at all |
+| Tiny or unknown pools | No impact estimate under $1K of liquidity; it warns the coin may be hard to exit |
 | Key exposure | The CoinGecko key lives only on the server (Render env var), never in the browser or the repo |
 
 ## Run it yourself

@@ -236,8 +236,12 @@ async function unmask(mint, { minUsd = 50 } = {}) {
   const coverage = Math.round(100 - share(sells, ['unknown']))
   const pressure = sells.totalUsd + buys.totalUsd ? Math.round(sells.totalUsd / (sells.totalUsd + buys.totalUsd) * 100) : null
 
+  // 8 · market depth for the "before you trade" box: the deepest pool and the size of every trade we read
+  const deep = token.pools[0] || null
+  const market = { pool: deep && deep.liquidity ? { name: deep.name, address: deep.address, liquidity: Math.round(deep.liquidity) } : null, pools: token.pools.length, sizes: trades.map((t) => Math.round(t.usd)).sort((x, y) => x - y) }
+
   return {
-    token, verdict, verdictBuys, coverage, enough, window, pressure, tradesRead: trades.length, tradesSource, minUsd,
+    token, verdict, verdictBuys, coverage, enough, window, pressure, market, tradesRead: trades.length, tradesSource, minUsd,
     sells, buys, linkGroups: linkGroups.map((g) => ({ funder: g.funder, wallets: g.wallets })),
     checks: { walletsChecked: toCheck.filter((w) => w.origin?.checked).length, walletsTried: toCheck.length, pnlChecked: toCheck.filter((w) => w.pnlChecked).length, rpcCalls },
     errors, ms: Date.now() - t0, at: new Date().toISOString(),
