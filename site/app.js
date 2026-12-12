@@ -15,7 +15,7 @@
     whale: { name: 'Whales', c: '#F2F2F4', dark: 1 },
     linked: { name: 'Linked wallets', c: '#8B5CF6' },
     fresh: { name: 'Fresh wallets', c: '#E9A23B', dark: 1 },
-    loss: { name: 'Selling at a loss', c: '#2E8B57' },
+    loss: { name: 'Underwater (bought higher)', c: '#2E8B57' },
     pro: { name: 'Profitable traders', c: '#C9A227', dark: 1 },
     trader: { name: 'Traders (price known)', c: '#6B6B75' },
     flipper: { name: 'Quick flippers', c: '#4E7A6E' },

@@ -60,7 +60,7 @@ Anyone about to buy (or sell) a Solana token. A chart shows the price. It doesn'
 | Whale | Holds 1% or more of supply |
 | Linked wallets | First funded by the same non-hub address as another big wallet in the window |
 | Fresh wallet | First transaction less than 3 days ago |
-| Selling at a loss | Average buy price above today's price |
+| Underwater | Average buy price above today's price (selling at a loss, or averaging down when buying) |
 | Profitable trader | +$50K or more realized across Solana tokens (CoinGecko wallet PnL) |
 | Quick flipper | Bought and sold about the same amount inside the window, buy price unknown |
 | Trader | Buy price known, none of the above |

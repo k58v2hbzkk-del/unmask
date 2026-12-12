@@ -184,7 +184,7 @@ async function unmask(mint, { minUsd = 50 } = {}) {
     const mult = k.avgBuy && token.price ? token.price / k.avgBuy : null
     if (mult != null && mult >= 3) { tag = 'early'; name = `Early buyer · ${fmtX(mult)}`; reasons.push(`average buy $${k.avgBuy.toPrecision(3)} vs $${token.price.toPrecision(3)} now (${k.avgSrc || 'CoinGecko'})`) }
     else if ((k.holdPct || 0) >= 1 || (token.supply && k.balance && k.balance / token.supply >= 0.01)) { tag = 'whale'; name = 'Whale'; reasons.push(`holds ${(k.holdPct || (k.balance / token.supply) * 100).toFixed(1)}% of supply`) }
-    else if (mult != null && mult < 1) { tag = 'loss'; name = `Selling at a loss · ${Math.round((1 - mult) * 100)}% down`; reasons.push(`average buy $${k.avgBuy.toPrecision(3)}, above today's price`) }
+    else if (mult != null && mult < 1) { tag = 'loss'; name = `Underwater · ${Math.round((1 - mult) * 100)}% down`; reasons.push(`average buy $${k.avgBuy.toPrecision(3)}, above today's price: this wallet is holding at a loss`) }
     else if (mult != null) { tag = 'trader'; name = 'Trader'; reasons.push(`average buy $${k.avgBuy.toPrecision(3)}`) }
     if (k.totalRealized != null && Math.abs(k.totalRealized) >= 1000) reasons.push(`${k.totalRealized >= 0 ? '+' : '−'}$${Math.round(Math.abs(k.totalRealized)).toLocaleString('en-US')} realized across ${k.totalTokens || 'many'} Solana tokens (CoinGecko wallet PnL)`)
     if (k.totalRealized >= 50000 && (tag === 'unknown' || tag === 'trader')) { tag = 'pro'; name = 'Profitable trader' }
@@ -226,7 +226,7 @@ async function unmask(mint, { minUsd = 50 } = {}) {
     if (g(['pro']) >= 10) parts.push(`${pct(g(['pro']))} from traders with a big profit record`)
     if (g(['linked']) >= 5) parts.push(`${pct(g(['linked']))} from linked wallets that share a funder`)
     if (g(['fresh']) >= 10) parts.push(`${pct(g(['fresh']))} from wallets less than 3 days old`)
-    if (kind === 'sell' && g(['loss']) >= 10) parts.push(`${pct(g(['loss']))} from people selling at a loss`)
+    if (g(['loss']) >= 10) parts.push(kind === 'sell' ? `${pct(g(['loss']))} from people selling at a loss` : `${pct(g(['loss']))} from holders averaging down after buying higher`)
     if (g(['bot', 'relayer']) >= 15) parts.push(`${pct(g(['bot', 'relayer']))} from bots`)
     if (g(['flipper']) >= 15) parts.push(`${pct(g(['flipper']))} from quick flippers in and out within the window`)
     const cov = Math.round(100 - g(['unknown']))
