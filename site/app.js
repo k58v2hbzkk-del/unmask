@@ -86,7 +86,7 @@
       if (!reasons.length) reasons.push('no buy price or wallet history to go on')
       return `<li class="w"><div><span class="tag" style="background:${TAG[x.tag]?.c};${TAG[x.tag]?.dark ? 'color:#000' : ''}">${esc(x.name)}</span><a class="addr" href="https://solscan.io/account/${esc(x.address)}" target="_blank" rel="noopener">${short(x.address)} ↗</a></div><div class="usd">${usd(x.usd)}<small>${x.trades} ${side === 'sells' ? 'sell' : 'buy'}${x.trades > 1 ? 's' : ''}</small></div><ul>${reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul><div class="txs">${x.txs.map((tx) => `<a href="https://solscan.io/tx/${esc(tx.tx)}" target="_blank" rel="noopener">${usd(tx.usd)} ${tx.kind} · ${ago(tx.at)} ↗</a>`).join('')}</div></li>`
     }).join('') : '<li class="muted">No trades on this side in the window.</li>'
-    plan()
+    plan(); tradeButton()
     $('#src').textContent = `${D.sources} Trades read from the ${D.tradesSource === 'token' ? 'token' : 'top pools'} over the last 24 hours (CoinGecko returns the latest trades above the size you pick).${D.errors?.length ? ' Some checks failed: ' + D.errors.length + '.' : ''}`
   }
 
@@ -152,8 +152,44 @@
     $('#facts').innerHTML = facts.map((f) => `<li>${f}</li>`).join('')
     $('#fine').textContent = `Estimate from the biggest pool's size using x·y=k math, before swap fees. ${(D.market?.pools || 1) > 1 ? `Concentrated pools and routing across ${D.market.pools} pools` : 'Concentrated pools'} can make the real impact smaller or bigger. The quote in your swap app is final. Not financial advice.`
   }
-  $('#amt').oninput = plan
-  $('#presets').onclick = (e) => { const b = e.target.closest('button'); if (b) { $('#amt').value = b.dataset.v; plan() } }
+  /* ---------- execute: Jupiter's own swap window, opened with this coin and this size ---------- */
+  const SOL = 'So11111111111111111111111111111111111111112', USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+  const dec = (v) => String(+v.toPrecision(6))
+  function order() {
+    const A = Math.min(Number($('#amt').value), 1e7), t = D.token, sp = D.market?.solPrice
+    if (!(A > 0)) return null
+    if (side === 'sells') return sp ? { input: SOL, output: t.address, amount: dec(A / sp), label: `${dec(A / sp)} SOL (about ${usd(A)})` } : { input: USDC, output: t.address, amount: dec(A), label: `${dec(A)} USDC` }
+    if (!t.price) return null
+    return { input: t.address, output: sp ? SOL : USDC, amount: dec(A / t.price), label: `${dec(A / t.price)} $${t.symbol} (about ${usd(A)})` }
+  }
+  function tradeButton() {
+    if (!D) return
+    const o = order(), buying = side === 'sells'
+    $('#trade').textContent = `${buying ? 'Buy' : 'Sell'} ${usd(Number($('#amt').value) || 0)} of $${D.token.symbol || '?'} with Jupiter`
+    $('#trade').disabled = !o
+    $('#tradeNote').textContent = o ? `Opens Jupiter's swap with ${o.label} filled in. You check the quote and approve in your own wallet. Unmask never touches your funds.` : 'Type an amount first.'
+  }
+  let jupLoading = null
+  const loadJup = () => jupLoading ||= new Promise((ok, no) => {
+    if (window.Jupiter?.init) return ok()
+    const sc = document.createElement('script'); sc.src = 'https://plugin.jup.ag/plugin-v1.js'; sc.async = true
+    sc.onload = () => (window.Jupiter?.init ? ok() : no(new Error('no plugin'))); sc.onerror = () => { jupLoading = null; no(new Error('blocked')) }
+    document.head.appendChild(sc)
+  })
+  $('#trade').onclick = async () => {
+    const o = order(); if (!o) return
+    const btn = $('#trade'), was = btn.textContent; btn.textContent = 'Opening Jupiter…'; btn.disabled = true
+    try {
+      await loadJup()
+      window.Jupiter.close?.()
+      window.Jupiter.init({ displayMode: 'modal', formProps: { swapMode: 'ExactIn', initialInputMint: o.input, initialOutputMint: o.output, initialAmount: o.amount } })
+    } catch {
+      try { await navigator.clipboard.writeText(D.token.address) } catch {}
+      toast('Could not load Jupiter. Token address copied: paste it in your wallet’s swap.')
+    } finally { btn.textContent = was; btn.disabled = false }
+  }
+  $('#amt').oninput = () => { plan(); tradeButton() }
+  $('#presets').onclick = (e) => { const b = e.target.closest('button'); if (b) { $('#amt').value = b.dataset.v; plan(); tradeButton() } }
 
   /* ---------- share card ---------- */
   $('#share').onclick = () => {

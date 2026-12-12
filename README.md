@@ -28,6 +28,7 @@ Anyone about to buy (or sell) a Solana token. A chart shows the price. It doesn'
   - your **price impact** in the biggest pool, and how far your trade moves the price
   - the **largest size that keeps price impact under 1%**
   - your trade next to the market: bigger than X% of the trades read, and Y% of all selling (or buying) in that window
+  - **Buy / Sell with Jupiter**: one button opens Jupiter's own swap window (Jupiter Plugin) inside Unmask, with this coin and your size already filled in (SOL for buys, sized with CoinGecko's SOL price; the coin itself for sells). You check Jupiter's quote and approve in your own wallet. Unmask never holds keys or funds.
 - **Who's selling to you / who's buying from you**: a bar split by group (early buyers, whales, linked wallets, fresh wallets, underwater holders, profitable traders, quick flippers, traders, bots, routers, exchanges & pools, unknown) with the dollar share of each.
 - **Selling pressure**: sell volume as a share of all volume read.
 - **Linked wallets**: wallets first funded by the same address, drawn as a small graph.
@@ -96,6 +97,7 @@ Price impact uses the deepest pool's `reserve_in_usd` from CoinGecko. The dollar
 | Splitting a big order as fake comfort | It says splitting only helps if new sellers (or buyers) arrive between the pieces; the honest fix it gives is a smaller size |
 | A "Calm" signal on thin evidence | Under 50% identified it says *Unclear*, and under 20 trades it won't judge at all |
 | Tiny or unknown pools | No impact estimate under $1K of liquidity; it warns the coin may be hard to exit |
+| The trade button sending people somewhere fake | It opens Jupiter's official plugin (plugin.jup.ag). The swap is signed only in the user's own wallet; if Jupiter can't load, it copies the token address instead of guessing a link |
 | Key exposure | The CoinGecko key lives only on the server (Render env var), never in the browser or the repo |
 
 ## Run it yourself

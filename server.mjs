@@ -100,6 +100,7 @@ async function unmask(mint, { minUsd = 50 } = {}) {
   const errors = []
   const safe = async (label, fn, fb = null) => { try { return await fn() } catch (e) { errors.push(`${label}: ${String(e.message || e).slice(0, 120)}`); return fb } }
 
+  const solP = safe('SOL price', () => cached('solprice', 5 * 60e3, () => cg('/simple/price', { ids: 'solana', vs_currencies: 'usd' }).then((j) => num(j?.solana?.usd))), null) // runs alongside everything else
   // 1 · the token and its pools
   const tk = await cg(`/onchain/networks/solana/tokens/${mint}`, { include: 'top_pools' })
   const a = tk?.data?.attributes || {}
@@ -238,7 +239,8 @@ async function unmask(mint, { minUsd = 50 } = {}) {
 
   // 8 · market depth for the "before you trade" box: the deepest pool and the size of every trade we read
   const deep = token.pools[0] || null
-  const market = { pool: deep && deep.liquidity ? { name: deep.name, address: deep.address, liquidity: Math.round(deep.liquidity) } : null, pools: token.pools.length, sizes: trades.map((t) => Math.round(t.usd)).sort((x, y) => x - y) }
+  const solPrice = await solP
+  const market = { solPrice, pool: deep && deep.liquidity ? { name: deep.name, address: deep.address, liquidity: Math.round(deep.liquidity) } : null, pools: token.pools.length, sizes: trades.map((t) => Math.round(t.usd)).sort((x, y) => x - y) }
 
   return {
     token, verdict, verdictBuys, coverage, enough, window, pressure, market, tradesRead: trades.length, tradesSource, minUsd,
