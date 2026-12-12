@@ -29,6 +29,7 @@ Anyone about to buy (or sell) a Solana token. A chart shows the price. It doesn'
   - the **largest size that keeps price impact under 1%**
   - your trade next to the market: bigger than X% of the trades read, and Y% of all selling (or buying) in that window
   - **Buy / Sell with Jupiter**: one button opens Jupiter's own swap window (Jupiter Plugin) inside Unmask, with this coin and your size already filled in (SOL for buys, sized with CoinGecko's SOL price; the coin itself for sells). You check Jupiter's quote and approve in your own wallet. Unmask never holds keys or funds.
+  - **Practice buy / Practice sell**: paper trading, which the brief allows. You start with $10,000 of pretend money. Practice trades use real live CoinGecko prices and pay the same estimated price impact as a real trade, so the results are honest. A "Your practice trades" section tracks cash, open positions, realized and total profit or loss, what Unmask said when you bought, and what you'd get if you sold now. Saved only in your browser; nothing touches the chain.
 - **Who's selling to you / who's buying from you**: a bar split by group (early buyers, whales, linked wallets, fresh wallets, underwater holders, profitable traders, quick flippers, traders, bots, routers, exchanges & pools, unknown) with the dollar share of each.
 - **Selling pressure**: sell volume as a share of all volume read.
 - **Linked wallets**: wallets first funded by the same address, drawn as a small graph.
@@ -47,7 +48,8 @@ Anyone about to buy (or sell) a Solana token. A chart shows the price. It doesn'
 | `/onchain/networks/solana/tokens/{mint}/top_holders` (40, with PnL details) | Share of supply and average buy price: whales, and exchange/pool labels |
 | `/onchain/wallets/{wallet}/pnl?networks=solana` | For the ~14 biggest wallets in the window that the lists above don't cover: their average buy price on this token and their overall realized PnL across Solana tokens |
 | `/onchain/networks/solana/trending_pools` | Trending coins on the home page |
-| `/onchain/networks/solana/tokens/multi/{mints}` | Names and prices for the coins in a connected wallet |
+| `/onchain/networks/solana/tokens/multi/{mints}` | Names and prices for the coins in a connected wallet, and live prices for practice positions |
+| `/simple/price?ids=solana` | SOL price, to fill the Jupiter swap with the right amount of SOL |
 
 "Data by CoinGecko API" is shown in the header, the footer, under every result and on every share image.
 
@@ -98,6 +100,7 @@ Price impact uses the deepest pool's `reserve_in_usd` from CoinGecko. The dollar
 | A "Calm" signal on thin evidence | Under 50% identified it says *Unclear*, and under 20 trades it won't judge at all |
 | Tiny or unknown pools | No impact estimate under $1K of liquidity; it warns the coin may be hard to exit |
 | The trade button sending people somewhere fake | It opens Jupiter's official plugin (plugin.jup.ag). The swap is signed only in the user's own wallet; if Jupiter can't load, it copies the token address instead of guessing a link |
+| Practice results that look better than real life | Practice fills include the same estimated price impact; profit is shown against the $10K start, and the page says swap fees aren't included |
 | Key exposure | The CoinGecko key lives only on the server (Render env var), never in the browser or the repo |
 
 ## Run it yourself
@@ -118,6 +121,7 @@ Deploy: create a Render web service from this repo (`render.yaml` is included), 
 - `GET /api/unmask?token=<mint>&min=50` → verdict, sell/buy mix, top wallets with reasons, linked groups, sample window
 - `GET /api/trending` → trending Solana coins
 - `GET /api/holdings?owner=<wallet>` → coins in a wallet
+- `GET /api/prices?mints=<a,b,…>` → live prices for up to 30 coins (practice positions)
 
 Not financial advice. Unmask shows who traded, not what happens next.
 

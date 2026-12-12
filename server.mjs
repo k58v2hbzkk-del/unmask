@@ -287,17 +287,28 @@ async function holdings(owner) {
   })
 }
 
+/* live prices for practice positions (up to 30 coins, one CoinGecko call) */
+async function prices(mints) {
+  const key = [...new Set(mints)].sort().slice(0, 30)
+  return cached(`px:${key.join(',')}`, 60e3, async () => {
+    const j = await cg(`/onchain/networks/solana/tokens/multi/${key.join(',')}`)
+    const out = {}
+    for (const t of j?.data || []) { const x = t.attributes; out[x.address] = { symbol: x.symbol, price: num(x.price_usd), liquidity: num(x.total_reserve_in_usd) } }
+    return { prices: out, at: new Date().toISOString() }
+  })
+}
+
 /* ---------------- http ---------------- */
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.ico': 'image/x-icon' }
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'access-control-allow-origin': '*' }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)) }
 const inflight = new Map()
 const hits = new Map()
-const limited = (req) => {
-  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim()
+const limited = (req, bucket = 'u', max = 30) => {
+  const ip = bucket + ':' + String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim()
   const now = Date.now(), h = (hits.get(ip) || []).filter((t) => now - t < 10 * 60e3)
   h.push(now); hits.set(ip, h)
   if (hits.size > 5000) hits.clear()
-  return h.length > 30
+  return h.length > max
 }
 
 http.createServer(async (req, res) => {
@@ -309,6 +320,12 @@ http.createServer(async (req, res) => {
       const owner = (u.searchParams.get('owner') || '').trim()
       if (!MINT_RE.test(owner)) return send(res, 400, { error: 'That is not a Solana wallet address.' })
       return send(res, 200, await holdings(owner))
+    }
+    if (u.pathname === '/api/prices') {
+      if (limited(req, 'p', 120)) return send(res, 429, { error: 'Too many price checks. Try again in a few minutes.' })
+      const mints = (u.searchParams.get('mints') || '').split(',').map((m) => m.trim()).filter((m) => MINT_RE.test(m))
+      if (!mints.length) return send(res, 400, { error: 'No valid token addresses.' })
+      return send(res, 200, await prices(mints))
     }
     if (u.pathname === '/api/unmask') {
       if (limited(req)) return send(res, 429, { error: 'Too many checks from your connection. Try again in a few minutes.' })

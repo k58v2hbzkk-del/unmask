@@ -86,7 +86,7 @@
       if (!reasons.length) reasons.push('no buy price or wallet history to go on')
       return `<li class="w"><div><span class="tag" style="background:${TAG[x.tag]?.c};${TAG[x.tag]?.dark ? 'color:#000' : ''}">${esc(x.name)}</span><a class="addr" href="https://solscan.io/account/${esc(x.address)}" target="_blank" rel="noopener">${short(x.address)} ↗</a></div><div class="usd">${usd(x.usd)}<small>${x.trades} ${side === 'sells' ? 'sell' : 'buy'}${x.trades > 1 ? 's' : ''}</small></div><ul>${reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul><div class="txs">${x.txs.map((tx) => `<a href="https://solscan.io/tx/${esc(tx.tx)}" target="_blank" rel="noopener">${usd(tx.usd)} ${tx.kind} · ${ago(tx.at)} ↗</a>`).join('')}</div></li>`
     }).join('') : '<li class="muted">No trades on this side in the window.</li>'
-    plan(); tradeButton()
+    plan(); tradeButton(); practiceButton(); renderBook()
     $('#src').textContent = `${D.sources} Trades read from the ${D.tradesSource === 'token' ? 'token' : 'top pools'} over the last 24 hours (CoinGecko returns the latest trades above the size you pick).${D.errors?.length ? ' Some checks failed: ' + D.errors.length + '.' : ''}`
   }
 
@@ -155,12 +155,13 @@
   /* ---------- execute: Jupiter's own swap window, opened with this coin and this size ---------- */
   const SOL = 'So11111111111111111111111111111111111111112', USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
   const dec = (v) => String(+v.toPrecision(6))
+  const tok = (n) => n >= 1000 ? Math.round(n).toLocaleString('en-US') : dec(n)
   function order() {
     const A = Math.min(Number($('#amt').value), 1e7), t = D.token, sp = D.market?.solPrice
     if (!(A > 0)) return null
     if (side === 'sells') return sp ? { input: SOL, output: t.address, amount: dec(A / sp), label: `${dec(A / sp)} SOL (about ${usd(A)})` } : { input: USDC, output: t.address, amount: dec(A), label: `${dec(A)} USDC` }
     if (!t.price) return null
-    return { input: t.address, output: sp ? SOL : USDC, amount: dec(A / t.price), label: `${dec(A / t.price)} $${t.symbol} (about ${usd(A)})` }
+    return { input: t.address, output: sp ? SOL : USDC, amount: dec(A / t.price), label: `${tok(A / t.price)} $${t.symbol} (about ${usd(A)})` }
   }
   function tradeButton() {
     if (!D) return
@@ -188,8 +189,76 @@
       toast('Could not load Jupiter. Token address copied: paste it in your wallet’s swap.')
     } finally { btn.textContent = was; btn.disabled = false }
   }
-  $('#amt').oninput = () => { plan(); tradeButton() }
-  $('#presets').onclick = (e) => { const b = e.target.closest('button'); if (b) { $('#amt').value = b.dataset.v; plan(); tradeButton() } }
+  /* ---------- practice trading: pretend money, real live prices, same estimated impact ---------- */
+  const START = 10000, KEY = 'unmask.practice.v1'
+  const fresh = () => ({ cash: START, realized: 0, pos: {}, log: [] })
+  let book = fresh(), saved = true
+  try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && typeof j.cash === 'number' && j.pos) book = j } catch { saved = false }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(book)) } catch { saved = false } }
+  const impactPct = (A, buying, liq) => { if (!(liq >= 1000)) return null; const a = A / (liq / 2); return (buying ? a : a / (1 + a)) * 100 }
+  const levelName = () => ({ high: 'Careful', mid: 'Mixed', low: 'Calm', na: 'Unclear' }[($('#signal').className.split(' ')[1]) || 'na'])
+  function practiceButton() {
+    if (!D) return
+    const b = $('#practice'), A = Number($('#amt').value), p = book.pos[D.token.address]
+    if (side === 'sells') { b.textContent = `Practice buy ${usd(A || 0)}`; b.disabled = !(A > 0) || !D.token.price }
+    else { b.textContent = p ? `Practice sell ${usd(Math.min(A || 0, p.tokens * D.token.price))}` : `No practice $${D.token.symbol || ''} to sell`; b.disabled = !p || !(A > 0) || !D.token.price }
+    const h = $('#held')
+    if (p && D.token.price) { const v = p.tokens * D.token.price, pl = v - p.cost; h.hidden = false; h.innerHTML = `<b>Your practice position:</b> ${tok(p.tokens)} $${esc(D.token.symbol)} bought for ${usd(p.cost)}, worth <b>${usd(v)}</b> now <span class="${pl >= 0 ? 'up' : 'down'}">(${pl >= 0 ? '+' : ''}${(pl / p.cost * 100).toFixed(1)}%)</span> at today's price.` }
+    else h.hidden = true
+  }
+  $('#practice').onclick = () => {
+    if (!D || !D.token.price) return
+    const t = D.token, A = Math.min(Number($('#amt').value), 1e7), liq = D.market?.pool?.liquidity
+    if (!(A > 0)) return
+    if (side === 'sells') {
+      if (A > book.cash) { toast(`Practice cash left: ${usd(book.cash)}`); return }
+      const c = impactPct(A, true, liq), fill = t.price * (1 + (c || 0) / 100), tokens = A / fill
+      const p = (book.pos[t.address] ||= { mint: t.address, symbol: t.symbol, image: t.image, tokens: 0, cost: 0, opened: Date.now() })
+      p.tokens += tokens; p.cost += A; p.signal = levelName()
+      book.cash -= A
+      book.log.unshift({ mint: t.address, symbol: t.symbol, side: 'buy', usd: A, tokens, fill, impact: c, signal: p.signal, at: Date.now() })
+      toast(`Practice buy: ${tok(tokens)} $${t.symbol} at ${price(fill)}${c == null ? ' (impact unknown)' : ''}`)
+    } else {
+      const p = book.pos[t.address]; if (!p) return
+      const sellTokens = Math.min(p.tokens, A / t.price), gross = sellTokens * t.price
+      const c = impactPct(gross, false, liq), proceeds = gross * (1 - (c || 0) / 100)
+      const costPart = p.cost * (sellTokens / p.tokens), pl = proceeds - costPart
+      p.tokens -= sellTokens; p.cost -= costPart
+      if (p.tokens * t.price < 0.01) delete book.pos[t.address]
+      book.cash += proceeds; book.realized += pl
+      book.log.unshift({ mint: t.address, symbol: t.symbol, side: 'sell', usd: proceeds, tokens: sellTokens, fill: proceeds / sellTokens, impact: c, pnl: pl, at: Date.now() })
+      toast(`Practice sell: ${usd(proceeds)} back, you ${pl >= 0 ? 'made' : 'lost'} ${usd(Math.abs(pl))}`)
+    }
+    book.log = book.log.slice(0, 100); save(); practiceButton(); renderBook()
+  }
+  let livePx = {}
+  async function renderBook(refresh) {
+    const mints = Object.keys(book.pos)
+    $('#book').hidden = !mints.length && !book.log.length
+    if ($('#book').hidden) return
+    if (refresh && mints.length) {
+      try { const r = await fetch(`/api/prices?mints=${mints.slice(0, 30).join(',')}`); const j = await r.json(); if (r.ok) livePx = j.prices || {}; else toast(j.error || 'Prices failed') } catch { toast('Could not update prices') }
+    }
+    let value = 0, known = true
+    const rows = mints.map((m) => {
+      const p = book.pos[m], lp = livePx[m] || (D?.token.address === m ? { price: D.token.price, liquidity: D.token.liquidity } : null)
+      if (!lp?.price) { known = false; return `<li><span class="sym">$${esc(p.symbol)}</span><span class="pnl muted">price not loaded</span><span class="psub">${tok(p.tokens)} tokens for ${usd(p.cost)} · <button data-go="${esc(m)}">Unmask it again</button></span></li>` }
+      const v = p.tokens * lp.price; value += v
+      const c = impactPct(v, false, lp.liquidity), net = c == null ? null : v * (1 - c / 100), pl = v - p.cost
+      return `<li><span class="sym">$${esc(p.symbol)}</span><span class="pnl ${pl >= 0 ? 'up' : 'down'}">${pl >= 0 ? '+' : ''}${(pl / p.cost * 100).toFixed(1)}%</span><span class="psub">Bought for ${usd(p.cost)} ${ago(p.opened)}${p.signal ? ` when Unmask said <b>${esc(p.signal)}</b>` : ''}. Worth ${usd(v)} at today's price${net != null ? `, about ${usd(net)} if you sold it all now (estimated impact ${pc(c)})` : ''}. <button data-go="${esc(m)}">Unmask it again</button></span></li>`
+    })
+    $('#positions').innerHTML = rows.join('') || '<li class="muted">No open practice positions.</li>'
+    const total = book.cash + value, pnl = total - START
+    $('#bookStats').innerHTML = `<div><small>Practice cash</small><b>${usd(book.cash)}</b></div><div><small>Open positions</small><b>${known ? usd(value) : '…'}</b></div><div><small>Realized</small><b class="${book.realized >= 0 ? 'up' : 'down'}">${book.realized >= 0 ? '+' : '-'}${usd(Math.abs(book.realized))}</b></div><div><small>Total vs $10K start</small><b class="${pnl >= 0 ? 'up' : 'down'}">${known ? (pnl >= 0 ? '+' : '-') + usd(Math.abs(pnl)) : '…'}</b></div>`
+    $('#bookNote').textContent = `${saved ? 'Saved in this browser only.' : 'This browser blocks storage, so practice trades disappear when you leave.'} Prices: CoinGecko API, updated when you tap Update prices. Buys and sells include the same estimated price impact as the trade box; swap fees are not included. ${book.log.length} practice trade${book.log.length === 1 ? '' : 's'} so far.`
+  }
+  document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) { $('#mint').value = g.dataset.go; go(g.dataset.go) } })
+  $('#bookRefresh').onclick = () => renderBook(true)
+  $('#bookReset').onclick = () => { if (!$('#bookReset').dataset.sure) { $('#bookReset').dataset.sure = 1; $('#bookReset').textContent = 'Tap again to clear everything'; setTimeout(() => { delete $('#bookReset').dataset.sure; $('#bookReset').textContent = 'Start over' }, 4000); return } book = fresh(); save(); delete $('#bookReset').dataset.sure; $('#bookReset').textContent = 'Start over'; livePx = {}; renderBook(); if (D) practiceButton() }
+  renderBook(true)
+
+  $('#amt').oninput = () => { plan(); tradeButton(); practiceButton() }
+  $('#presets').onclick = (e) => { const b = e.target.closest('button'); if (b) { $('#amt').value = b.dataset.v; plan(); tradeButton(); practiceButton() } }
 
   /* ---------- share card ---------- */
   $('#share').onclick = () => {
