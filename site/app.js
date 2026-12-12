@@ -1,0 +1,125 @@
+// Unmask · front end. Talks to our small server (/api/*), which holds the CoinGecko key.
+(() => {
+  const $ = (s) => document.querySelector(s)
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+  const short = (a) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}` : '')
+  const usd = (n) => n == null ? '—' : n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `$${(n / 1e3).toFixed(1)}K` : `$${Math.round(n)}`
+  const price = (n) => n == null ? '—' : n >= 1 ? `$${n.toLocaleString('en-US', { maximumFractionDigits: 3 })}` : `$${Number(n).toPrecision(3)}`
+  const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago` }
+  const age = (s) => { const h = (Date.now() / 1000 - s) / 3600; return h < 48 ? `${Math.max(1, Math.round(h))} hours old` : h < 24 * 60 ? `${Math.round(h / 24)} days old` : `${Math.round(h / 24 / 30)} months old` }
+  const toast = (t) => { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2400) }
+  const img = (t, cls = '') => t.image ? `<img src="${esc(t.image)}" alt="" class="${cls}" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;ph&quot;></span>'">` : '<span class="ph"></span>'
+
+  const TAG = {
+    early: { name: 'Early buyers', c: '#FF4A2B' },
+    whale: { name: 'Whales', c: '#141310' },
+    linked: { name: 'Linked wallets', c: '#7A3FB8' },
+    fresh: { name: 'Fresh wallets', c: '#D9900F' },
+    loss: { name: 'Selling at a loss', c: '#1F8A4C' },
+    trader: { name: 'Traders (price known)', c: '#7C766A' },
+    bot: { name: 'Bots', c: '#A8A296' },
+    relayer: { name: 'Routers', c: '#C4BEB2' },
+    labelled: { name: 'Exchanges & pools', c: '#4F6B5A' },
+    unknown: { name: 'Unknown', c: '#D6D0C3' },
+  }
+  let D = null, side = 'sells', current = null
+
+  /* ---------- trending chips ---------- */
+  fetch('/api/trending').then((r) => r.json()).then((list) => {
+    if (!Array.isArray(list) || !list.length) { $('#trending').innerHTML = '<span class="muted">none right now</span>'; return }
+    $('#trending').innerHTML = list.slice(0, 8).map((t) => `<button class="chip" data-a="${esc(t.address)}">${img(t)}$${esc(t.symbol)} <small class="${t.change1h >= 0 ? 'up' : 'down'}">${t.change1h == null ? '' : (t.change1h >= 0 ? '+' : '') + t.change1h.toFixed(0) + '%'}</small></button>`).join('')
+  }).catch(() => { $('#trending').innerHTML = '<span class="muted">could not load</span>' })
+  document.addEventListener('click', (e) => { const c = e.target.closest('.chip[data-a]'); if (c) { $('#mint').value = c.dataset.a; go(c.dataset.a) } })
+
+  /* ---------- search ---------- */
+  $('#search').onsubmit = (e) => { e.preventDefault(); const v = $('#mint').value.trim(); if (v) go(v) }
+  $('#min').onchange = () => current && go(current)
+  $('#refresh').onclick = () => current && go(current, true)
+  $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; side = b.dataset.s; [...$('#tabs').children].forEach((x) => x.classList.toggle('on', x === b)); draw() }
+
+  async function go(mint, again) {
+    current = mint
+    history.replaceState(null, '', `?t=${mint}`)
+    const r = $('#result'); r.hidden = false
+    $('#tokhead').innerHTML = ''; $('#verdict').innerHTML = ''; $('#meta').innerHTML = '<span class="loading"><span class="spin"></span>Reading trades from CoinGecko and checking wallets on Solana… (10–30 s)</span>'
+    ;['#mix', '#legend', '#pressure', '#links', '#wallets', '#src'].forEach((s) => ($(s).innerHTML = ''))
+    r.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    try {
+      const res = await fetch(`/api/unmask?token=${encodeURIComponent(mint)}&min=${$('#min').value}${again ? '&t=' + Date.now() : ''}`)
+      const j = await res.json()
+      if (!res.ok) throw new Error(j.error || 'Something failed')
+      D = j; draw()
+    } catch (e) { $('#meta').innerHTML = `<p class="err">${esc(e.message)}</p>` }
+  }
+
+  /* ---------- render ---------- */
+  function draw() {
+    if (!D) return
+    const t = D.token, S = D[side]
+    $('#tokhead').innerHTML = `${img(t)}<div><b>$${esc(t.symbol || '?')}</b><span>${esc(t.name || '')} · ${price(t.price)} · liquidity ${usd(t.liquidity)}</span></div><a href="https://solscan.io/token/${esc(t.address)}" target="_blank" rel="noopener">${short(t.address)} ↗</a>`
+    $('#verdict').innerHTML = esc(D.verdict).replace(/(\d+%)/g, '<b>$1</b>')
+    const w = D.window
+    $('#meta').innerHTML = `<span class="badge ${D.enough ? '' : 'low'}">${D.enough ? 'enough data' : 'small sample'}</span>Read <b>${D.tradesRead}</b> trades over $${D.minUsd}${w ? ` covering the last <b>${w.minutes >= 120 ? Math.round(w.minutes / 60) + ' hours' : w.minutes + ' minutes'}</b>` : ''}. Checked <b>${D.checks.walletsChecked}</b> of ${D.checks.walletsTried} big wallets on Solana. ${D.cached ? 'Cached, ' : ''}updated ${ago(Date.parse(D.at))}.`
+    // mix bar
+    const mix = S.mix.filter((m) => m.share > 0)
+    $('#mix').innerHTML = mix.length ? mix.map((m) => `<div style="flex:${m.share};background:${TAG[m.tag]?.c || '#999'}" title="${TAG[m.tag]?.name}: ${m.share}%">${m.share >= 8 ? Math.round(m.share) + '%' : ''}</div>`).join('') : '<div style="flex:1;color:var(--mute)">no trades on this side</div>'
+    $('#legend').innerHTML = mix.map((m) => `<span><i style="background:${TAG[m.tag]?.c}"></i>${TAG[m.tag]?.name} ${m.share}% · ${usd(m.usd)} · ${m.wallets} wallet${m.wallets > 1 ? 's' : ''}</span>`).join('')
+    if (D.pressure != null) $('#pressure').innerHTML = `Selling was <b>${D.pressure}%</b> of all trade volume we read (${usd(D.sells.totalUsd)} sold, ${usd(D.buys.totalUsd)} bought).<div class="bar"><div style="width:${D.pressure}%"></div></div>`
+    // linked groups
+    $('#links').innerHTML = (D.linkGroups || []).map((g) => {
+      const n = g.wallets.length, W = 640, H = 120
+      const lines = g.wallets.map((a, i) => { const x = 40 + (i * (W - 80)) / Math.max(1, n - 1); return `<line x1="${W / 2}" y1="26" x2="${n === 1 ? W / 2 : x}" y2="${H - 26}" stroke="#7A3FB8" stroke-width="2"/><circle cx="${n === 1 ? W / 2 : x}" cy="${H - 22}" r="7" fill="#7A3FB8"/><text x="${n === 1 ? W / 2 : x}" y="${H - 4}" font-size="11" text-anchor="middle" fill="#4B473F" font-family="ui-monospace,monospace">${short(a)}</text>` }).join('')
+      return `<div class="linkcard"><b>${n} wallets were first funded by the same address</b> <a class="muted" href="https://solscan.io/account/${esc(g.funder)}" target="_blank" rel="noopener">${short(g.funder)} ↗</a><svg viewBox="0 0 ${W} ${H}">${lines}<circle cx="${W / 2}" cy="18" r="9" fill="#141310"/></svg></div>`
+    }).join('')
+    // wallets
+    $('#wallets').innerHTML = S.top.length ? S.top.map((x) => {
+      const reasons = [...x.reasons]
+      if (x.origin?.checked) {
+        if (x.origin.complete && x.origin.firstSeen && !reasons.some((r) => / old$/.test(r))) reasons.push(`wallet is ${age(x.origin.firstSeen)}`)
+        else if (x.origin.firstSeen) reasons.push(`wallet is older than ${age(x.origin.firstSeen).replace(' old', '')} (history too long to read fully)`)
+        if (x.origin.funder) reasons.push(`first funded by ${short(x.origin.funder)}`)
+      } else if (x.origin && !x.origin.checked) reasons.push('Solana check did not answer in time')
+      if (x.other > 0) reasons.push(`also ${side === 'sells' ? 'bought' : 'sold'} ${usd(x.other)} in this window`)
+      if (!reasons.length) reasons.push('no buy price or wallet history to go on')
+      return `<li class="w"><div><span class="tag" style="background:${TAG[x.tag]?.c}">${esc(x.name)}</span><a class="addr" href="https://solscan.io/account/${esc(x.address)}" target="_blank" rel="noopener">${short(x.address)} ↗</a></div><div class="usd">${usd(x.usd)}<small>${x.trades} ${side === 'sells' ? 'sell' : 'buy'}${x.trades > 1 ? 's' : ''}</small></div><ul>${reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul><div class="txs">${x.txs.map((tx) => `<a href="https://solscan.io/tx/${esc(tx.tx)}" target="_blank" rel="noopener">${usd(tx.usd)} ${tx.kind} · ${ago(tx.at)} ↗</a>`).join('')}</div></li>`
+    }).join('') : '<li class="muted">No trades on this side in the window.</li>'
+    $('#src').textContent = `${D.sources} Trades read from the ${D.tradesSource === 'token' ? 'token' : 'top pools'} over the last 24 hours (CoinGecko returns the latest trades above the size you pick).${D.errors?.length ? ' Some checks failed: ' + D.errors.length + '.' : ''}`
+  }
+
+  /* ---------- share card ---------- */
+  $('#share').onclick = () => {
+    if (!D) return
+    const c = document.createElement('canvas'); c.width = 1200; c.height = 675; const x = c.getContext('2d')
+    x.fillStyle = '#F3EFE6'; x.fillRect(0, 0, 1200, 675)
+    x.fillStyle = '#141310'; x.font = '400 40px Serif, Georgia'; x.fillText('Unmask', 70, 90)
+    x.fillStyle = '#FF4A2B'; x.font = '700 22px Inter, sans-serif'; x.fillText(`WHO'S SELLING $${(D.token.symbol || '').toUpperCase()}`, 70, 160)
+    x.fillStyle = '#141310'; x.font = '400 50px Serif, Georgia'
+    const words = D.verdict.split(' '); let line = '', y = 240
+    for (const w of words) { if (x.measureText(line + w).width > 1060) { x.fillText(line, 70, y); line = ''; y += 60 } line += w + ' ' }
+    x.fillText(line, 70, y)
+    let bx = 70; const total = D.sells.mix.reduce((s, m) => s + m.share, 0) || 1
+    for (const m of D.sells.mix) { const w = (m.share / total) * 1060; x.fillStyle = TAG[m.tag]?.c || '#999'; x.fillRect(bx, 520, w, 50); bx += w }
+    x.fillStyle = '#8E887C'; x.font = '500 22px Inter, sans-serif'; x.fillText(`${D.tradesRead} trades read · data by CoinGecko API · checked on Solana · @Tajudeen`, 70, 625)
+    c.toBlob(async (b) => {
+      const f = new File([b], `unmask-${D.token.symbol}.png`, { type: 'image/png' })
+      if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], text: `${D.verdict} $${D.token.symbol}`, url: location.href }) } catch {} return }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = f.name; a.click(); toast('Image saved')
+    })
+  }
+
+  /* ---------- wallet ---------- */
+  const provider = () => window.phantom?.solana || window.solflare || window.backpack || window.solana
+  $('#connect').onclick = async () => {
+    const p = provider()
+    if (!p) { toast('Open this page inside Phantom, Solflare or Backpack'); return }
+    try {
+      const r = await p.connect(); const owner = (r?.publicKey || p.publicKey).toString()
+      $('#mine').innerHTML = '<span class="muted">reading your coins from Solana…</span>'
+      const res = await fetch(`/api/holdings?owner=${owner}`); const list = await res.json()
+      if (!res.ok) throw new Error(list.error)
+      $('#mine').innerHTML = list.length ? list.map((t) => `<button class="chip" data-a="${esc(t.address)}">${img(t)}$${esc(t.symbol)} <small class="muted">${usd(t.value)}</small></button>`).join('') : '<span class="muted">No coins CoinGecko knows in this wallet.</span>'
+    } catch (e) { $('#mine').innerHTML = `<span class="muted">Stopped: ${esc(e.message || e)}</span>` }
+  }
+
+  const q = new URLSearchParams(location.search).get('t'); if (q) { $('#mint').value = q; go(q) }
+})()

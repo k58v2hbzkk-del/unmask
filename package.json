@@ -1,0 +1,11 @@
+{
+  "name": "unmask",
+  "version": "1.0.0",
+  "description": "See who's on the other side of your Solana trade: early buyers, whales, linked wallets, bots. Data by CoinGecko API, checked on Solana.",
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs"
+  },
+  "engines": { "node": ">=22" },
+  "license": "MIT"
+}
