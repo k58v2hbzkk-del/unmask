@@ -8,7 +8,7 @@
     { tg: 'Bot', c: '#3A3A42', b: '14 buys · 13 sells', p: 'trades both sides all day, kept out of the people count' },
     { tg: 'Fresh wallet', c: '#E9A23B', b: '2 hours old', p: 'first transaction today, sold $2.5K' },
     { vt: 1, b: 'No group stands out among the sellers in the last 2 hours.', bar: [20, 30, 50] },
-    { tg: 'Selling at a loss', c: '#2E8B57', b: '−38%', p: 'bought above today’s price, getting out' },
+    { tg: 'Underwater', c: '#2E8B57', b: '−38%', p: 'bought above today’s price, selling at a loss' },
     { tg: 'Router', c: '#2A2A30', b: '96 of 300 trades', p: 'infrastructure, not one person' },
   ]
   const html = (t) => t.vt

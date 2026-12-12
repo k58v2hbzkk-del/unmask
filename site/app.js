@@ -156,12 +156,14 @@
   const SOL = 'So11111111111111111111111111111111111111112', USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
   const dec = (v) => String(+v.toPrecision(6))
   const tok = (n) => n >= 1000 ? Math.round(n).toLocaleString('en-US') : dec(n)
+  // Jupiter Plugin reads initialAmount in the input token's smallest units (it divides by 10^decimals)
+  const atomic = (v, d) => { const s = v.toFixed(Math.min(d, 9)); const [i, f = ''] = s.split('.'); return (BigInt(i) * 10n ** BigInt(d) + BigInt((f + '0'.repeat(d)).slice(0, d) || '0')).toString() }
   function order() {
     const A = Math.min(Number($('#amt').value), 1e7), t = D.token, sp = D.market?.solPrice
     if (!(A > 0)) return null
-    if (side === 'sells') return sp ? { input: SOL, output: t.address, amount: dec(A / sp), label: `${dec(A / sp)} SOL (about ${usd(A)})` } : { input: USDC, output: t.address, amount: dec(A), label: `${dec(A)} USDC` }
-    if (!t.price) return null
-    return { input: t.address, output: sp ? SOL : USDC, amount: dec(A / t.price), label: `${tok(A / t.price)} $${t.symbol} (about ${usd(A)})` }
+    if (side === 'sells') return sp ? { input: SOL, output: t.address, amount: atomic(A / sp, 9), label: `${dec(A / sp)} SOL (about ${usd(A)})` } : { input: USDC, output: t.address, amount: atomic(A, 6), label: `${dec(A)} USDC` }
+    if (!t.price || t.decimals == null) return null
+    return { input: t.address, output: sp ? SOL : USDC, amount: atomic(A / t.price, t.decimals), label: `${tok(A / t.price)} $${t.symbol} (about ${usd(A)})` }
   }
   function tradeButton() {
     if (!D) return
@@ -232,6 +234,8 @@
     book.log = book.log.slice(0, 100); save(); practiceButton(); renderBook()
   }
   let livePx = {}
+  const money = (v) => Math.abs(v) < 0.5 ? '$0' : `${v > 0 ? '+' : '-'}${usd(Math.abs(v))}`
+  const sgnCls = (v) => Math.abs(v) < 0.5 ? '' : v > 0 ? 'up' : 'down'
   async function renderBook(refresh) {
     const mints = Object.keys(book.pos)
     $('#book').hidden = !mints.length && !book.log.length
@@ -249,7 +253,7 @@
     })
     $('#positions').innerHTML = rows.join('') || '<li class="muted">No open practice positions.</li>'
     const total = book.cash + value, pnl = total - START
-    $('#bookStats').innerHTML = `<div><small>Practice cash</small><b>${usd(book.cash)}</b></div><div><small>Open positions</small><b>${known ? usd(value) : '…'}</b></div><div><small>Realized</small><b class="${book.realized >= 0 ? 'up' : 'down'}">${book.realized >= 0 ? '+' : '-'}${usd(Math.abs(book.realized))}</b></div><div><small>Total vs $10K start</small><b class="${pnl >= 0 ? 'up' : 'down'}">${known ? (pnl >= 0 ? '+' : '-') + usd(Math.abs(pnl)) : '…'}</b></div>`
+    $('#bookStats').innerHTML = `<div><small>Practice cash</small><b>${usd(book.cash)}</b></div><div><small>Open positions</small><b>${known ? usd(value) : '—'}</b></div><div><small>Realized</small><b class="${sgnCls(book.realized)}">${money(book.realized)}</b></div><div><small>Total vs $10K start</small><b class="${known ? sgnCls(pnl) : ''}">${known ? money(pnl) : '—'}</b></div>`
     $('#bookNote').textContent = `${saved ? 'Saved in this browser only.' : 'This browser blocks storage, so practice trades disappear when you leave.'} Prices: CoinGecko API, updated when you tap Update prices. Buys and sells include the same estimated price impact as the trade box; swap fees are not included. ${book.log.length} practice trade${book.log.length === 1 ? '' : 's'} so far.`
   }
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) { $('#mint').value = g.dataset.go; go(g.dataset.go) } })

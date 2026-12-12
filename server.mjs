@@ -105,7 +105,7 @@ async function unmask(mint, { minUsd = 50 } = {}) {
   const tk = await cg(`/onchain/networks/solana/tokens/${mint}`, { include: 'top_pools' })
   const a = tk?.data?.attributes || {}
   const pools = (tk?.included || []).filter((x) => x.type === 'pool').map((p) => ({ address: p.attributes.address, name: p.attributes.name, liquidity: num(p.attributes.reserve_in_usd), volume24h: num(p.attributes.volume_usd?.h24) })).sort((x, y) => (y.liquidity || 0) - (x.liquidity || 0))
-  const token = { address: mint, name: a.name, symbol: a.symbol, image: a.image_url && !/missing/.test(a.image_url) ? a.image_url : null, price: num(a.price_usd), mcap: num(a.market_cap_usd) || num(a.fdv_usd), supply: num(a.normalized_total_supply), liquidity: pools.reduce((s, p) => s + (p.liquidity || 0), 0), pools: pools.slice(0, 3) }
+  const token = { address: mint, name: a.name, symbol: a.symbol, image: a.image_url && !/missing/.test(a.image_url) ? a.image_url : null, price: num(a.price_usd), decimals: Number.isInteger(a.decimals) ? a.decimals : null, mcap: num(a.market_cap_usd) || num(a.fdv_usd), supply: num(a.normalized_total_supply), liquidity: pools.reduce((s, p) => s + (p.liquidity || 0), 0), pools: pools.slice(0, 3) }
 
   // 2 · recent trades (token-level, falling back to the top pools), wallets with buy prices, top holders
   const [tradesRaw, sellersTT, buyersTT, holdersRaw] = await Promise.all([
