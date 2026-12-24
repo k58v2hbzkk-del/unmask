@@ -311,7 +311,7 @@ const limited = (req, bucket = 'u', max = 30) => {
   return h.length > max
 }
 
-http.createServer(async (req, res) => {
+export const handler = async (req, res) => {
   const u = new URL(req.url, 'http://x')
   try {
     if (u.pathname === '/health') return send(res, 200, { ok: true, key: !!CG_KEY })
@@ -353,8 +353,8 @@ http.createServer(async (req, res) => {
     const msg = e.status === 404 ? 'CoinGecko does not know this token on Solana.' : `Something failed: ${String(e.message || e).slice(0, 140)}`
     send(res, e.status === 404 ? 404 : 502, { error: msg })
   }
-}).listen(PORT, () => {
-  const self = process.env.RENDER_EXTERNAL_URL
-  if (self) setInterval(() => fetch(`${self}/health`).catch(() => {}), 10 * 60e3)
+}
+const ON_NETLIFY = !!process.env.AWS_LAMBDA_FUNCTION_NAME // there it runs per request, so nothing is started here
+if (!ON_NETLIFY) http.createServer(handler).listen(PORT, () => {
   console.log(`Unmask on http://localhost:${PORT} · CoinGecko key ${CG_KEY ? 'set' : 'MISSING'} · RPC ${new URL(RPC).host}`)
 })

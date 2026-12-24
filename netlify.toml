@@ -1,0 +1,6 @@
+[build]
+  publish = "site"
+  command = "echo no build step"
+
+[functions]
+  node_bundler = "esbuild"
